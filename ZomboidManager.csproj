@@ -43,6 +43,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Test project lives alongside the app; keep it out of the app assembly. -->
+    <Compile Remove="ZomboidManager.Tests/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="CoreRCON" Version="5.4.2" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.11" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4129.50" />
