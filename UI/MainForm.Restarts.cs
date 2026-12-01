@@ -1,0 +1,325 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace ZomboidManager;
+
+public partial class MainForm
+{
+    private void StartSchedulerHeartbeat()
+    {
+        _schedulerHeartbeat.Register(() => _scheduleManager.Tick());
+        _schedulerHeartbeat.Register(() => _backupScheduler.Tick());
+        _schedulerHeartbeat.Register(() => _broadcastManager.Tick());
+        _schedulerHeartbeat.Register(TickDiscordCustomHourly);
+        _schedulerHeartbeat.Start();
+    }
+
+    /// <summary>
+    /// Start schedule heartbeat + stats sampling as soon as the UI is ready —
+    /// not in the constructor — so launch stays responsive without missing due work.
+    /// </summary>
+    private void WireScheduleEvents()
+    {
+        _scheduleManager.LogMessage += message =>
+        {
+            string line = ResolveSchedulerLog(message);
+            SendToWeb("log", line);
+            SendToWeb("server_console", new { line = line });
+        };
+        _scheduleManager.RestartTriggered += hour =>
+        {
+            string msg = Ui("scheduler.scheduledRestart", hour);
+            SendToWeb("log", msg);
+            SendToWeb("server_console", new { line = msg });
+            _ = ExecuteRestartRoutine(RestartReasons.Scheduled);
+        };
+        _scheduleManager.WarningAnnouncementTriggered += minutesBefore =>
+        {
+            _ = SendPreRestartAnnouncementAsync(minutesBefore);
+        };
+    }
+
+    private void RestoreSchedulerFromConfig()
+    {
+        _scheduleManager.UpdateSelectedHours(_config.SelectedHours ?? new List<int>());
+        _scheduleManager.UpdateWarningSettings(
+            _config.Announce10MinBeforeRestart,
+            _config.Announce5MinBeforeRestart);
+        if (_config.SchedulerActive)
+            _scheduleManager.Start();
+    }
+
+    private void HandleSaveHours(JsonElement data)
+    {
+        List<int> hours = new();
+
+        if (data.ValueKind == JsonValueKind.Object
+            && data.TryGetProperty("hours", out JsonElement hoursElement))
+        {
+            hours = JsonSerializer.Deserialize<List<int>>(hoursElement.GetRawText(), JsonOptions) ?? new List<int>();
+        }
+        else if (data.ValueKind == JsonValueKind.Array)
+        {
+            hours = JsonSerializer.Deserialize<List<int>>(data.GetRawText(), JsonOptions) ?? new List<int>();
+        }
+
+        hours = hours.Where(h => h is >= 0 and <= 23).Distinct().OrderBy(h => h).ToList();
+        _config.SelectedHours = hours;
+        ConfigManager.Save(_config);
+        _scheduleManager.UpdateSelectedHours(hours);
+        _scheduleManager.UpdateWarningSettings(
+            _config.Announce10MinBeforeRestart,
+            _config.Announce5MinBeforeRestart);
+
+        string summary = hours.Count == 0
+            ? "(none)"
+            : string.Join(", ", hours.Select(h => $"{h:00}:00"));
+        SendToWeb("log", Ui("hours.saved", summary));
+    }
+
+    private void HandleSaveRestartWarnings(JsonElement data)
+    {
+        bool GetBool(string name, bool fallback)
+        {
+            if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty(name, out JsonElement value))
+                return fallback;
+            return value.ValueKind switch
+            {
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                JsonValueKind.String => bool.TryParse(value.GetString(), out bool b) && b,
+                _ => fallback
+            };
+        }
+
+        _config.Announce10MinBeforeRestart = GetBool("announce10MinBeforeRestart", _config.Announce10MinBeforeRestart);
+        _config.Announce5MinBeforeRestart = GetBool("announce5MinBeforeRestart", _config.Announce5MinBeforeRestart);
+        ConfigManager.Save(_config);
+        _scheduleManager.UpdateWarningSettings(
+            _config.Announce10MinBeforeRestart,
+            _config.Announce5MinBeforeRestart);
+
+        SendToWeb("restart_warnings_saved", new { success = true });
+    }
+
+    private async Task SendPreRestartAnnouncementAsync(int minutesBefore)
+    {
+        // Fixed messages per warning checkbox (independent of each other).
+        // The existing 1-minute warning in ExecuteRestartRoutine is unchanged.
+        string text = minutesBefore switch
+        {
+            10 => "Server is restarting in 10 Minutes, please find a safe place!",
+            5 => "Server is restarting in 5 Minutes, better stop fighting!",
+            _ => $"Server restarting in {minutesBefore} minutes!"
+        };
+
+        string escaped = text.Replace("\"", "\\\"");
+        string command = $"servermsg \"{escaped}\"";
+
+        SendToWeb("log", Ui("rcon.prefix", command));
+        // Discord: only the 5-minute warning (10-min / 1-min stay in-game only).
+        if (minutesBefore == 5)
+        {
+            _ = NotifyDiscordEventAsync(
+                DiscordEventCatalog.PreRestartWarning,
+                new Dictionary<string, string> { ["minutes"] = "5" });
+        }
+        try
+        {
+            string response = await _rconManager.SendCommandAsync(
+                _config.RconHost,
+                _config.RconPort,
+                _config.RconPassword,
+                command);
+            SendToWeb("log", Ui("scheduler.preAnnounceResponse", minutesBefore, response));
+        }
+        catch (Exception ex)
+        {
+            SendToWeb("log", Ui("scheduler.preAnnounceFailed", minutesBefore, ex.Message));
+        }
+    }
+
+    private void HandleToggleScheduler()
+    {
+        if (_scheduleManager.IsRunning)
+        {
+            _scheduleManager.Stop();
+            _config.SchedulerActive = false;
+        }
+        else
+        {
+            _scheduleManager.UpdateSelectedHours(_config.SelectedHours ?? new List<int>());
+            _scheduleManager.UpdateWarningSettings(
+                _config.Announce10MinBeforeRestart,
+                _config.Announce5MinBeforeRestart);
+            _scheduleManager.Start();
+            _config.SchedulerActive = true;
+        }
+
+        ConfigManager.Save(_config);
+        SendToWeb("scheduler_status", new { active = _config.SchedulerActive });
+    }
+
+    private async Task RunCleanSaveQuitStartAsync(
+        string batPath,
+        CancellationToken ct = default,
+        string? restartReason = null)
+    {
+        void Mirror(string text)
+        {
+            SendToWeb("log", text);
+            SendToWeb("server_console", new { line = text });
+        }
+
+        string host = _config.RconHost;
+        int port = _config.RconPort;
+        string password = _config.RconPassword;
+
+        ct.ThrowIfCancellationRequested();
+        CancelServerStartedDiscordWatch();
+        MarkServerBootStarting();
+        _ = HandleGetServerStatusAsync(includePlayers: false);
+        await NotifyDiscordEventAsync(DiscordEventCatalog.ServerRestarting);
+
+        Mirror(Ui("rcon.prefix", "save"));
+        string saveResponse = await _rconManager.SendCommandAsync(host, port, password, "save");
+        Mirror(Ui("rcon.response", saveResponse));
+        if (string.IsNullOrWhiteSpace(saveResponse)
+            || saveResponse.StartsWith("RCON error", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("RCON save failed: " + saveResponse);
+        }
+
+        Mirror(Ui("restart.waiting5"));
+        await Task.Delay(TimeSpan.FromSeconds(5), ct);
+
+        Mirror(Ui("rcon.prefix", "quit"));
+        string quitResponse = await _rconManager.SendCommandAsync(host, port, password, "quit");
+        Mirror(Ui("rcon.response", quitResponse));
+
+        Mirror(Ui("restart.waitingCleanShutdown"));
+        await Task.Delay(TimeSpan.FromSeconds(15), CancellationToken.None);
+
+        if (_serverProcessManager.IsPzServerJavaRunning())
+        {
+            Mirror(Ui("restart.javaKill"));
+            foreach (string message in _serverProcessManager.KillServerTree())
+                Mirror(message);
+        }
+        else
+        {
+            Mirror(Ui("restart.cleanShutdown"));
+            foreach (string message in _serverProcessManager.CloseOrphanServerConsoles())
+                Mirror(message);
+        }
+
+        Mirror(Ui("restart.startingServer", batPath));
+        if (_modUpdateRestartFlow.Phase == ModUpdateRestartPhase.ShuttingDown)
+            _modUpdateRestartFlow.NotifyEnteringStartPhase();
+        Process started = _serverProcessManager.StartServer(batPath, embedConsole: true);
+        Mirror(Ui("restart.serverStarted", started.Id));
+        SendToWeb("server_console", new { line = Ui("process.embeddedPid", started.Id) });
+        ArmServerStartedDiscordWatch();
+        _lastRestartTime = DateTime.Now;
+        if (!string.IsNullOrWhiteSpace(restartReason))
+        {
+            try
+            {
+                _statsHistory.AddRestart(DateTime.UtcNow, restartReason);
+            }
+            catch
+            {
+                // never fail a restart because history logging failed
+            }
+        }
+        await HandleGetServerStatusAsync();
+    }
+
+    private async Task ExecuteRestartRoutine(string reason = RestartReasons.Manual)
+    {
+        if (_restartInProgress || _modUpdateRestartFlow.IsActive)
+        {
+            SendToWeb("log", Ui("restart.skippedInProgress"));
+            return;
+        }
+
+        if (!IsJavaServerOnline() && !_serverProcessManager.IsManagedProcessRunning)
+        {
+            string skip = Ui("restart.skipped");
+            SendToWeb("log", skip);
+            SendToWeb("server_console", new { line = skip });
+            return;
+        }
+
+        string batPath = Path.Combine(_config.ServerPath ?? string.Empty, _config.StartBat ?? string.Empty);
+        if (!File.Exists(batPath))
+        {
+            SendToWeb("log", Ui("restart.startAborted", batPath));
+            return;
+        }
+
+        _restartInProgress = true;
+        try
+        {
+            void Mirror(string text)
+            {
+                SendToWeb("log", text);
+                SendToWeb("server_console", new { line = text });
+            }
+
+            string host = _config.RconHost;
+            int port = _config.RconPort;
+            string password = _config.RconPassword;
+
+            Mirror(Ui("restart.routineStarted"));
+            Mirror(Ui("restart.startFile", batPath));
+
+            Mirror(Ui("rcon.prefix", "servermsg \"Server restart in 1 minute!\""));
+            string msgResponse = await _rconManager.SendCommandAsync(
+                host, port, password, "servermsg \"Server restart in 1 minute!\"");
+            Mirror(Ui("rcon.response", msgResponse));
+
+            Mirror(Ui("restart.waiting55"));
+            await Task.Delay(TimeSpan.FromSeconds(55));
+
+            await RunCleanSaveQuitStartAsync(batPath, restartReason: reason);
+
+            IReadOnlyList<string> updatedMods = Array.Empty<string>();
+            try
+            {
+                updatedMods = await ModUpdateChecker.CheckForUpdatedModsAsync(
+                    GetConfiguredWorkshopIds(),
+                    msg => Mirror(msg),
+                    FormatUpdatedModLabel);
+                if (updatedMods.Count > 0)
+                    Mirror(Ui("restart.discordModUpdateNote", string.Join(", ", updatedMods)));
+            }
+            catch (Exception modEx)
+            {
+                Mirror(Ui("restart.modUpdateCheckSkipped", modEx.Message));
+            }
+
+            if (updatedMods.Count > 0)
+            {
+                await NotifyDiscordEventAsync(
+                    DiscordEventCatalog.ModsUpdated,
+                    new Dictionary<string, string> { ["mods"] = string.Join(", ", updatedMods) });
+            }
+
+            Mirror(Ui("restart.routineFinished"));
+        }
+        catch (Exception ex)
+        {
+            SendToWeb("log", Ui("restart.error", ex.Message));
+            SendToWeb("server_console", new { line = Ui("restart.error", ex.Message) });
+        }
+        finally
+        {
+            _restartInProgress = false;
+        }
+    }
+
+}

@@ -1,0 +1,685 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace ZomboidManager;
+
+public partial class MainForm
+{
+    private void HandleSetLanguage(JsonElement data)
+    {
+        string lang = "en";
+        if (data.ValueKind == JsonValueKind.Object
+            && data.TryGetProperty("language", out JsonElement langEl)
+            && langEl.ValueKind == JsonValueKind.String)
+        {
+            lang = langEl.GetString() ?? "en";
+        }
+
+        _config.UiLanguage = lang;
+        ConfigManager.Save(_config);
+        SendToWeb("language_saved", new { language = lang });
+        HandleGetSettings();
+    }
+
+    private void HandleLoadSandbox()
+    {
+        try
+        {
+            string? path = SandboxManager.ResolveSandboxPath(_config);
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                SendToWeb("sandbox_loaded", new
+                {
+                    success = false,
+                    message = Ui("config.sandboxNotFound")
+                });
+                return;
+            }
+
+            Dictionary<string, string> raw = SandboxManager.ReadSandbox(path);
+            List<IniEntry> entries = SandboxManager.ParseToEntries(raw);
+            SendToWeb("sandbox_loaded", new
+            {
+                success = true,
+                path,
+                entries
+            });
+        }
+        catch (Exception ex)
+        {
+            SendToWeb("sandbox_loaded", new { success = false, message = ex.Message });
+        }
+    }
+
+    private void HandleSaveSandbox(JsonElement data)
+    {
+        try
+        {
+            string path = data.GetProperty("path").GetString()
+                ?? throw new ArgumentException("Missing sandbox path.");
+
+            Dictionary<string, string>? values = JsonSerializer.Deserialize<Dictionary<string, string>>(
+                data.GetProperty("values").GetRawText(),
+                JsonOptions);
+
+            if (values is null)
+                throw new ArgumentException("Could not deserialize sandbox values.");
+
+            SandboxManager.WriteSandbox(path, values);
+            SendToWeb("sandbox_saved", new { success = true, message = Ui("config.sandboxSaved") });
+        }
+        catch (Exception ex)
+        {
+            SendToWeb("sandbox_saved", new { success = false, message = Ui("config.error", ex.Message) });
+        }
+    }
+
+    private void BrowseSandboxFile()
+    {
+        this.BeginInvoke(new Action(() =>
+        {
+            try
+            {
+                Activate();
+                BringToFront();
+
+                using var dialog = new OpenFileDialog
+                {
+                    Title = Ui("dialog.sandboxVars"),
+                    Filter = "Lua (*.lua)|*.lua|All files (*.*)|*.*",
+                    CheckFileExists = true,
+                    Multiselect = false
+                };
+
+                string initial = !string.IsNullOrWhiteSpace(_config.ZomboidDataPath)
+                    ? Path.Combine(_config.ZomboidDataPath, "Server")
+                    : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+                if (Directory.Exists(initial))
+                    dialog.InitialDirectory = initial;
+
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                {
+                    Dictionary<string, string> raw = SandboxManager.ReadSandbox(dialog.FileName);
+                    List<IniEntry> entries = SandboxManager.ParseToEntries(raw);
+                    SendToWeb("sandbox_loaded", new
+                    {
+                        success = true,
+                        path = dialog.FileName,
+                        entries
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                SendToWeb("sandbox_loaded", new { success = false, message = ex.Message });
+            }
+        }));
+    }
+
+    private void BrowseIniFile()
+    {
+        this.BeginInvoke(new Action(() =>
+        {
+            try
+            {
+                Activate();
+                BringToFront();
+
+                using var dialog = new OpenFileDialog
+                {
+                    Title = Ui("dialog.serverIni"),
+                    Filter = "INI-Dateien (*.ini)|*.ini|Alle Dateien (*.*)|*.*",
+                    CheckFileExists = true,
+                    Multiselect = false
+                };
+
+                string zomboidServer = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    "Zomboid",
+                    "Server");
+
+                dialog.InitialDirectory = Directory.Exists(zomboidServer)
+                    ? zomboidServer
+                    : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                    SendToWeb("ini_file_selected", new { path = dialog.FileName });
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"BrowseIniFile failed: {ex}");
+                SendToWeb("ini_saved", new { success = false, message = Ui("config.dialogError", ex.Message) });
+            }
+        }));
+    }
+
+    private void BrowseServerFolder()
+    {
+        this.BeginInvoke(new Action(() =>
+        {
+            try
+            {
+                Activate();
+                BringToFront();
+
+                using var dialog = new FolderBrowserDialog
+                {
+                    Description = Ui("dialog.serverFolder"),
+                    UseDescriptionForTitle = true,
+                    ShowNewFolderButton = false
+                };
+
+                if (Directory.Exists(@"C:\"))
+                    dialog.InitialDirectory = @"C:\";
+
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                    return;
+
+                string selectedPath = dialog.SelectedPath;
+                _config.ServerPath = selectedPath;
+
+                var (startBat, notice) = DetectStartBat(selectedPath);
+                if (!string.IsNullOrEmpty(startBat))
+                {
+                    _config.StartBat = startBat;
+                }
+
+                ConfigManager.Save(_config);
+                RefreshHardwareStaticCache();
+
+                SendToWeb("server_folder_selected", new
+                {
+                    path = selectedPath,
+                    startBat,
+                    notice
+                });
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"BrowseServerFolder failed: {ex}");
+                SendToWeb("ini_saved", new { success = false, message = Ui("config.dialogError", ex.Message) });
+            }
+        }));
+    }
+
+    /// <summary>
+    /// Finds a likely PZ dedicated server launcher .bat.
+    /// Auto-fills only when exactly one likely match exists.
+    /// </summary>
+    private (string startBat, string notice) DetectStartBat(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+            return (string.Empty, string.Empty);
+
+        string[] allBats = Directory.GetFiles(folderPath, "*.bat");
+        if (allBats.Length == 0)
+            return (string.Empty, Ui("config.noBatFound"));
+
+        static bool IsLikely(string path)
+        {
+            string name = Path.GetFileNameWithoutExtension(path);
+            return name.Contains("StartServer", StringComparison.OrdinalIgnoreCase)
+                   || name.Contains("startserver", StringComparison.OrdinalIgnoreCase)
+                   || name.Equals("StartServer64", StringComparison.OrdinalIgnoreCase)
+                   || name.Equals("StartServer32", StringComparison.OrdinalIgnoreCase)
+                   || (name.Contains("Start", StringComparison.OrdinalIgnoreCase)
+                       && name.Contains("Server", StringComparison.OrdinalIgnoreCase))
+                   || name.Contains("start", StringComparison.OrdinalIgnoreCase);
+        }
+
+        string[] likely = allBats.Where(IsLikely).ToArray();
+
+        // Prefer StartServer* names over generic "start"
+        string[] preferred = likely
+            .Where(p => Path.GetFileName(p).Contains("StartServer", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        string[] candidates = preferred.Length > 0 ? preferred : likely;
+
+        if (candidates.Length == 1)
+        {
+            string name = Path.GetFileName(candidates[0]);
+            return (name, Ui("config.startBatAuto", name));
+        }
+
+        if (allBats.Length == 1)
+        {
+            string name = Path.GetFileName(allBats[0]);
+            return (name, Ui("config.startBatAuto", name));
+        }
+
+        return (string.Empty, Ui("config.multipleBat"));
+    }
+
+    private void BrowseStartBat()
+    {
+        this.BeginInvoke(new Action(() =>
+        {
+            try
+            {
+                Activate();
+                BringToFront();
+
+                using var dialog = new OpenFileDialog
+                {
+                    Title = Ui("dialog.startBat"),
+                    Filter = "Batch files (*.bat)|*.bat|All files (*.*)|*.*",
+                    CheckFileExists = true,
+                    Multiselect = false
+                };
+
+                string initial = _config.ServerPath;
+                if (!string.IsNullOrWhiteSpace(initial) && Directory.Exists(initial))
+                    dialog.InitialDirectory = initial;
+
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                    return;
+
+                string fullPath = dialog.FileName;
+                string fileName = Path.GetFileName(fullPath);
+                string? dir = Path.GetDirectoryName(fullPath);
+
+                // If user picked a bat outside the configured server folder, keep filename and optionally update folder.
+                if (!string.IsNullOrWhiteSpace(dir)
+                    && (string.IsNullOrWhiteSpace(_config.ServerPath)
+                        || !string.Equals(Path.GetFullPath(dir), Path.GetFullPath(_config.ServerPath), StringComparison.OrdinalIgnoreCase)))
+                {
+                    // Prefer storing relative to ServerPath when same folder; otherwise store filename and set folder.
+                    if (string.IsNullOrWhiteSpace(_config.ServerPath))
+                        _config.ServerPath = dir;
+                }
+
+                // ResolveStartBatPath combines ServerPath + StartBat filename
+                if (!string.IsNullOrWhiteSpace(_config.ServerPath)
+                    && string.Equals(Path.GetFullPath(dir ?? ""), Path.GetFullPath(_config.ServerPath), StringComparison.OrdinalIgnoreCase))
+                {
+                    _config.StartBat = fileName;
+                }
+                else
+                {
+                    _config.StartBat = fileName;
+                    if (!string.IsNullOrWhiteSpace(dir))
+                        _config.ServerPath = dir;
+                }
+
+                ConfigManager.Save(_config);
+                RefreshHardwareStaticCache();
+                SendToWeb("start_bat_selected", new
+                {
+                    startBat = _config.StartBat,
+                    serverPath = _config.ServerPath
+                });
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"BrowseStartBat failed: {ex}");
+                SendToWeb("ini_saved", new { success = false, message = Ui("config.dialogError", ex.Message) });
+            }
+        }));
+    }
+
+    private void BrowseZomboidDataFolder()
+    {
+        this.BeginInvoke(new Action(() =>
+        {
+            try
+            {
+                Activate();
+                BringToFront();
+
+                using var dialog = new FolderBrowserDialog
+                {
+                    Description = Ui("dialog.zomboidData"),
+                    UseDescriptionForTitle = true,
+                    ShowNewFolderButton = false,
+                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+                };
+
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                {
+                    string selectedPath = dialog.SelectedPath;
+                    SendToWeb("zomboid_folder_selected", new { path = selectedPath });
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"BrowseZomboidDataFolder failed: {ex}");
+                SendToWeb("ini_saved", new { success = false, message = Ui("config.dialogError", ex.Message) });
+            }
+        }));
+    }
+
+    private void HandleLoadIniFile(JsonElement data)
+    {
+        try
+        {
+            string? path = data.GetProperty("path").GetString();
+            if (string.IsNullOrWhiteSpace(path))
+                return;
+
+            Dictionary<string, string> raw = IniManager.ReadIni(path);
+            List<IniEntry> entries = IniManager.ParseToEntries(raw);
+            SendToWeb("ini_loaded", new { path, entries });
+
+            _config.LastIniFilePath = path;
+            ConfigManager.Save(_config);
+            RefreshHardwareStaticCache();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Failed to load INI: {ex.Message}");
+        }
+    }
+
+    private void HandleListConfigProfiles()
+    {
+        try
+        {
+            List<ConfigProfileInfo> profiles = ConfigProfileManager.ListProfiles();
+            SendToWeb("config_profiles", new
+            {
+                success = true,
+                profiles = profiles.Select(ToProfileDto)
+            });
+        }
+        catch (Exception ex)
+        {
+            SendToWeb("config_profiles", new { success = false, message = ex.Message, profiles = Array.Empty<object>() });
+        }
+    }
+
+    private void HandleSaveConfigProfile(JsonElement data)
+    {
+        try
+        {
+            string name = ReadJsonString(data, "name");
+            ConfigProfileInfo info = ConfigProfileManager.SaveCurrentAsProfile(name, _config);
+            SendToWeb("config_profile_saved", new
+            {
+                success = true,
+                message = Ui("config.profileSaved", info.Name),
+                profile = ToProfileDto(info)
+            });
+            HandleListConfigProfiles();
+        }
+        catch (Exception ex)
+        {
+            SendToWeb("config_profile_saved", new { success = false, message = ex.Message });
+        }
+    }
+
+    private void HandleLoadConfigProfile(JsonElement data)
+    {
+        try
+        {
+            string id = ReadJsonString(data, "id");
+            (ConfigProfileInfo info, string iniPath, string sandboxPath) =
+                ConfigProfileManager.ApplyProfile(id, _config);
+
+            _config.LastIniFilePath = iniPath;
+            ConfigManager.Save(_config);
+            RefreshHardwareStaticCache();
+
+            // Refresh editors with the newly applied files
+            try
+            {
+                Dictionary<string, string> rawIni = IniManager.ReadIni(iniPath);
+                SendToWeb("ini_loaded", new { path = iniPath, entries = IniManager.ParseToEntries(rawIni) });
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Reload INI after profile apply failed: {ex.Message}");
+            }
+
+            try
+            {
+                Dictionary<string, string> rawSandbox = SandboxManager.ReadSandbox(sandboxPath);
+                SendToWeb("sandbox_loaded", new
+                {
+                    success = true,
+                    path = sandboxPath,
+                    entries = SandboxManager.ParseToEntries(rawSandbox)
+                });
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Reload Sandbox after profile apply failed: {ex.Message}");
+            }
+
+            SendToWeb("config_profile_loaded", new
+            {
+                success = true,
+                message = Ui("config.profileApplied", info.Name),
+                profileName = info.Name,
+                iniPath,
+                sandboxPath,
+                profile = ToProfileDto(info)
+            });
+            HandleListConfigProfiles();
+        }
+        catch (Exception ex)
+        {
+            SendToWeb("config_profile_loaded", new { success = false, message = ex.Message });
+        }
+    }
+
+    private void HandleRenameConfigProfile(JsonElement data)
+    {
+        try
+        {
+            string id = ReadJsonString(data, "id");
+            string name = ReadJsonString(data, "name");
+            ConfigProfileInfo info = ConfigProfileManager.RenameProfile(id, name);
+            SendToWeb("config_profile_renamed", new
+            {
+                success = true,
+                message = Ui("config.profileRenamed", info.Name),
+                profile = ToProfileDto(info)
+            });
+            HandleListConfigProfiles();
+        }
+        catch (Exception ex)
+        {
+            SendToWeb("config_profile_renamed", new { success = false, message = ex.Message });
+        }
+    }
+
+    private void HandleDeleteConfigProfile(JsonElement data)
+    {
+        try
+        {
+            string id = ReadJsonString(data, "id");
+            ConfigProfileManager.DeleteProfile(id);
+            SendToWeb("config_profile_deleted", new { success = true, message = Ui("config.profileDeleted"), id });
+            HandleListConfigProfiles();
+        }
+        catch (Exception ex)
+        {
+            SendToWeb("config_profile_deleted", new { success = false, message = ex.Message });
+        }
+    }
+
+    private static object ToProfileDto(ConfigProfileInfo p) => new
+    {
+        id = p.Id,
+        name = p.Name,
+        created = p.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+        lastApplied = p.LastAppliedUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "",
+        iniFileName = p.IniFileName,
+        sandboxFileName = p.SandboxFileName,
+        hasIni = p.HasIni,
+        hasSandbox = p.HasSandbox
+    };
+
+    private void HandleSaveIniFile(JsonElement data)
+    {
+        try
+        {
+            string path = data.GetProperty("path").GetString()
+                ?? throw new ArgumentException("Missing INI path.");
+
+            Dictionary<string, string>? values = JsonSerializer.Deserialize<Dictionary<string, string>>(
+                data.GetProperty("values").GetRawText(),
+                JsonOptions);
+
+            if (values is null)
+                throw new ArgumentException("Could not deserialize INI values.");
+
+            IniManager.WriteIni(path, values);
+            if (!string.IsNullOrWhiteSpace(path))
+                _config.LastIniFilePath = path;
+            RefreshHardwareStaticCache();
+            SendToWeb("ini_saved", new { success = true, message = Ui("config.iniSaved") });
+        }
+        catch (Exception ex)
+        {
+            SendToWeb("ini_saved", new { success = false, message = Ui("config.error", ex.Message) });
+        }
+    }
+
+    private void HandleSaveSettings(JsonElement data)
+    {
+        string GetString(string name, string fallback = "")
+        {
+            if (data.ValueKind == JsonValueKind.Object
+                && data.TryGetProperty(name, out JsonElement value)
+                && value.ValueKind == JsonValueKind.String)
+            {
+                return value.GetString() ?? fallback;
+            }
+
+            return fallback;
+        }
+
+        int GetInt(string name, int fallback)
+        {
+            if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty(name, out JsonElement value))
+                return fallback;
+
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number))
+                return number;
+
+            if (value.ValueKind == JsonValueKind.String
+                && int.TryParse(value.GetString(), out int parsed))
+            {
+                return parsed;
+            }
+
+            return fallback;
+        }
+
+        _config.RconHost = GetString("rconHost", _config.RconHost);
+        _config.RconPort = GetInt("rconPort", _config.RconPort);
+        _config.RconPassword = GetString("rconPassword", _config.RconPassword);
+        _config.ServerPath = GetString("serverPath", _config.ServerPath);
+        _config.SteamCmdPath = GetString("steamCmdPath", _config.SteamCmdPath);
+        _config.SteamUpdateBranch = GetString("steamUpdateBranch", _config.SteamUpdateBranch);
+        _config.StartBat = GetString("startBat", _config.StartBat);
+        _config.ZomboidDataPath = GetString("zomboidDataPath", _config.ZomboidDataPath);
+        if (data.ValueKind == JsonValueKind.Object
+            && data.TryGetProperty("statsIntervalMinutes", out JsonElement intervalEl))
+        {
+            int interval = intervalEl.ValueKind == JsonValueKind.Number && intervalEl.TryGetInt32(out int n)
+                ? n
+                : GetInt("statsIntervalMinutes", _config.StatsIntervalMinutes);
+            _config.StatsIntervalMinutes = StatsHistoryStore.ClampIntervalMinutes(interval);
+        }
+
+        if (data.ValueKind == JsonValueKind.Object
+            && data.TryGetProperty("statsRetentionDays", out JsonElement retentionEl))
+        {
+            int days = retentionEl.ValueKind == JsonValueKind.Number && retentionEl.TryGetInt32(out int d)
+                ? d
+                : GetInt("statsRetentionDays", _config.StatsRetentionDays);
+            _config.StatsRetentionDays = StatsHistoryStore.ClampRetentionDays(days);
+        }
+        if (data.ValueKind == JsonValueKind.Object
+            && data.TryGetProperty("uiLanguage", out JsonElement langEl)
+            && langEl.ValueKind == JsonValueKind.String)
+        {
+            string? lang = langEl.GetString();
+            if (!string.IsNullOrWhiteSpace(lang))
+                _config.UiLanguage = lang;
+        }
+
+        ConfigManager.SaveImmediately(_config);
+        _serverProcessManager.SetServerContext(_config.ServerPath, _config.StartBat);
+        _statsCollector.ApplyInterval();
+        RefreshHardwareStaticCache();
+        SendToWeb("settings_saved", new { success = true });
+        SendToWeb("log", Ui("settings.saved"));
+        HandleGetSettings();
+    }
+
+    private void HandleGetSettings()
+    {
+        var payload = new
+        {
+            selectedHours = _config.SelectedHours ?? new List<int>(),
+            schedulerActive = _config.SchedulerActive,
+            announce10MinBeforeRestart = _config.Announce10MinBeforeRestart,
+            announce5MinBeforeRestart = _config.Announce5MinBeforeRestart,
+            serverPath = _config.ServerPath ?? string.Empty,
+            steamCmdPath = _config.SteamCmdPath ?? "C:\\steamcmd\\steamcmd.exe",
+            steamUpdateBranch = _config.SteamUpdateBranch ?? string.Empty,
+            startBat = _config.StartBat ?? string.Empty,
+            rconHost = _config.RconHost ?? string.Empty,
+            rconPort = _config.RconPort,
+            rconPassword = _config.RconPassword ?? string.Empty,
+            zomboidDataPath = _config.ZomboidDataPath ?? string.Empty,
+            lastIniFilePath = _config.LastIniFilePath ?? string.Empty,
+            uiLanguage = _config.UiLanguage ?? string.Empty,
+            discordWebhookUrl = _config.DiscordWebhookUrl ?? string.Empty,
+            discordNotifyEnabled = _config.DiscordNotifyEnabled,
+            discordCustomMessage = _config.DiscordCustomMessage ?? string.Empty,
+            discordCustomHours = _config.DiscordCustomHours ?? new List<int>(),
+            discordEvents = DiscordEventCatalog.BuildUiPayload(_config.DiscordEvents, _config.DiscordCustomMessage),
+            broadcastMessages = BuildBroadcastMessagesPayload(),
+            backupSchedule = _backupScheduler.BuildScheduleDto(),
+            modUpdateAutoRestart = BuildModUpdateAutoRestartPayload(),
+            statsIntervalMinutes = _config.StatsIntervalMinutes,
+            statsRetentionDays = _config.StatsRetentionDays,
+            manualModMappings = ManualModMappingHelper.Normalize(_config.ManualModMappings)
+                .Select(ManualModMappingHelper.ToUiPayload),
+            version = CurrentVersion
+        };
+
+        SendToWeb("settings_data", payload);
+        SendToWeb("app_info", new { version = CurrentVersion });
+        PushModUpdateRestartStatus();
+    }
+
+    private List<ConfiguredModRef> GetConfiguredModRefs()
+    {
+        var list = new List<ConfiguredModRef>();
+        try
+        {
+            string? path = _config.LastIniFilePath;
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                return list;
+
+            Dictionary<string, string> raw = IniManager.ReadIni(path);
+            (List<string> workshopIds, List<string> modIds) = IniManager.ParseModLists(raw);
+            int count = Math.Max(workshopIds.Count, modIds.Count);
+            for (int i = 0; i < count; i++)
+            {
+                list.Add(new ConfiguredModRef
+                {
+                    WorkshopId = i < workshopIds.Count ? workshopIds[i] : "",
+                    ModId = i < modIds.Count ? modIds[i] : ""
+                });
+            }
+        }
+        catch
+        {
+            // INI optional for log analysis
+        }
+
+        return list;
+    }
+
+}
