@@ -6,6 +6,13 @@
   let currentIniPath = "";
   let currentIniEntries = [];
   let currentSandboxPath = "";
+  let iniRenderedLanguage = "";
+  let sandboxRenderedLanguage = "";
+  let nextConfigLoadId = 1;
+  let iniPendingLoad = null;
+  let sandboxPendingLoad = null;
+  let pendingIniSave = null;
+  let pendingSandboxSave = null;
   let toastHideTimer = null;
   let toastFadeTimer = null;
   let hasAutoLoadedIni = false;
@@ -29,6 +36,57 @@
   function applyUiLanguage(lang) {
     if (window.I18N && typeof window.I18N.setLanguage === "function") {
       window.I18N.setLanguage(lang || "en");
+    }
+  }
+
+  function currentUiLanguage() {
+    return window.I18N?.getLang?.() || "en";
+  }
+
+  function requestIniLoad(path, auto = false) {
+    if (!path) {
+      if (!auto) {
+        showToast(tr("config.noIni"), false);
+      }
+      return;
+    }
+    const requestId = String(nextConfigLoadId++);
+    hasAutoLoadedIni = true;
+    iniPendingLoad = { requestId, auto, language: currentUiLanguage() };
+    sendToCSharp("load_ini_file", { path, requestId });
+  }
+
+  function requestSandboxLoad(path = "", auto = false) {
+    const requestId = String(nextConfigLoadId++);
+    sandboxPendingLoad = { requestId, auto, language: currentUiLanguage() };
+    sendToCSharp("load_sandbox", path ? { path, requestId } : { requestId });
+  }
+
+  window.requestIniLoad = (path = currentIniPath, auto = false) => requestIniLoad(path, auto);
+  window.requestSandboxLoad = (path = currentSandboxPath, auto = false) => requestSandboxLoad(path, auto);
+
+  function reloadLocalizedConfigEntries() {
+    const language = currentUiLanguage();
+    const iniContainer = document.getElementById("config-categories-container");
+    const iniHasFields = Boolean(iniContainer?.querySelector(".config-field"));
+    const iniNeedsReload = (iniHasFields && iniRenderedLanguage !== language)
+      || (iniPendingLoad?.language && iniPendingLoad.language !== language);
+    if (currentIniPath
+        && iniContainer
+        && !iniContainer.querySelector(".config-field.modified")
+        && iniNeedsReload) {
+      requestIniLoad(currentIniPath, true);
+    }
+
+    const sandboxContainer = document.getElementById("sandbox-categories-container");
+    const sandboxHasFields = Boolean(sandboxContainer?.querySelector(".config-field"));
+    const sandboxNeedsReload = (sandboxHasFields && sandboxRenderedLanguage !== language)
+      || (sandboxPendingLoad?.language && sandboxPendingLoad.language !== language);
+    if (currentSandboxPath
+        && sandboxContainer
+        && !sandboxContainer.querySelector(".config-field.modified")
+        && sandboxNeedsReload) {
+      requestSandboxLoad(currentSandboxPath, true);
     }
   }
 
@@ -550,7 +608,7 @@
       key: entry.key ?? entry.Key ?? "",
       displayName: entry.displayName ?? entry.DisplayName ?? entry.key ?? entry.Key ?? "",
       value: entry.value ?? entry.Value ?? "",
-      category: entry.category ?? entry.Category ?? "Allgemein",
+      category: entry.category ?? entry.Category ?? tr("config.categoryOther"),
       inputType: entry.inputType ?? entry.InputType ?? "text",
       description: entry.description ?? entry.Description ?? "",
       order: entry.order ?? entry.Order ?? 100
@@ -571,7 +629,7 @@
       const input = document.createElement("textarea");
       input.dataset.key = entry.key;
       input.value = entry.value ?? "";
-      input.placeholder = "IDs mit Semikolon trennen: id1;id2;id3";
+      input.placeholder = tr("config.modListPlaceholder");
       input.addEventListener("input", () => markModified(input));
       return input;
     }
@@ -631,56 +689,18 @@
 
     const grouped = new Map();
     normalized.forEach((entry) => {
-      const category = entry.category || "Allgemein";
+      const category = entry.category || tr("config.categoryOther");
       if (!grouped.has(category)) {
         grouped.set(category, []);
       }
       grouped.get(category).push(entry);
     });
 
-    const preferredOrder = containerId === "sandbox-categories-container"
-      ? [
-          "Welt & Zeit",
-          "Zombies",
-          "Loot",
-          "Charakter & Skills",
-          "Kampf",
-          "Fahrzeuge",
-          "Farming & Tiere",
-          "Wetter & Natur",
-          "Krankheit & Verletzung",
-          "Map & Meta",
-          "Multiplayer",
-          "Sonstiges"
-        ]
-      : [
-          "Mods & Workshop",
-          "Allgemein",
-          "Netzwerk",
-          "Sicherheit",
-          "Spieler",
-          "Kampf & PvP",
-          "Chat",
-          "Welt & Spawn",
-          "Steam",
-          "Leistung",
-          "Sonstiges"
-        ];
+    const categories = Array.from(grouped.keys());
 
-    const categories = Array.from(grouped.keys()).sort((a, b) => {
-      const ia = preferredOrder.indexOf(a);
-      const ib = preferredOrder.indexOf(b);
-      if (ia === -1 && ib === -1) {
-        return a.localeCompare(b, "de", { sensitivity: "base" });
-      }
-      if (ia === -1) return 1;
-      if (ib === -1) return -1;
-      return ia - ib;
-    });
-
-    categories.forEach((categoryName) => {
+    categories.forEach((categoryName, categoryIndex) => {
       const section = document.createElement("div");
-      const stateKey = `${containerId}:${categoryName}`;
+      const stateKey = `${containerId}:${categoryIndex}`;
       const isCollapsed = categoryOpenState[stateKey] === false;
       section.className = `config-category${isCollapsed ? " collapsed" : ""}`;
       section.dataset.category = categoryName;
@@ -703,7 +723,7 @@
         const tip = document.createElement("p");
         tip.className = "muted";
         tip.textContent =
-          "Workshop-IDs und Mod-IDs gehören zusammen (Reihenfolge beachten, Trenner: Semikolon). Übersicht auch unter Tools → Mod Manager.";
+          tr("config.modListTip");
         body.appendChild(tip);
       }
 
@@ -795,10 +815,26 @@
     });
   }
 
-  function clearModifiedMarkers(containerId = "config-categories-container") {
-    document
-      .querySelectorAll(`#${containerId} .config-field.modified`)
-      .forEach((field) => field.classList.remove("modified"));
+  function inputCurrentValue(input) {
+    return input.type === "checkbox"
+      ? (input.checked ? "true" : "false")
+      : input.value;
+  }
+
+  function clearSavedModifiedMarkers(containerId, savedValues) {
+    if (!savedValues) {
+      return;
+    }
+    document.querySelectorAll(`#${containerId} .config-field.modified`).forEach((field) => {
+      const input = field.querySelector("[data-key]");
+      if (!input) {
+        return;
+      }
+      const key = input.getAttribute("data-key");
+      if (String(savedValues[key] ?? "") === String(inputCurrentValue(input))) {
+        field.classList.remove("modified");
+      }
+    });
   }
 
   function showToast(message, success = true, durationMs = 3000) {
@@ -864,8 +900,8 @@
         }
 
         const values = collectIniValues("config-categories-container");
+        pendingIniSave = values;
         sendToCSharp("save_ini_file", { path: currentIniPath, values });
-        clearModifiedMarkers("config-categories-container");
       });
     }
 
@@ -875,7 +911,7 @@
           showToast(tr("config.noIni"), false);
           return;
         }
-        sendToCSharp("load_ini_file", { path: currentIniPath });
+        requestIniLoad(currentIniPath, false);
       });
     }
 
@@ -886,14 +922,14 @@
           return;
         }
         const values = collectIniValues("sandbox-categories-container");
+        pendingSandboxSave = values;
         sendToCSharp("save_sandbox", { path: currentSandboxPath, values });
-        clearModifiedMarkers("sandbox-categories-container");
       });
     }
 
     if (reloadSandboxBtn) {
       reloadSandboxBtn.addEventListener("click", () => {
-        sendToCSharp("load_sandbox");
+        requestSandboxLoad(currentSandboxPath, false);
       });
     }
 
@@ -1451,14 +1487,13 @@
   }
 
   function setCategoryCollapsed(containerId, collapsed) {
-    document.querySelectorAll(`#${containerId} .config-category`).forEach((section) => {
+    document.querySelectorAll(`#${containerId} .config-category`).forEach((section, index) => {
       section.classList.toggle("collapsed", collapsed);
       const chevron = section.querySelector(".chevron");
       if (chevron) {
         chevron.textContent = collapsed ? "▸" : "▾";
       }
-      const name = section.dataset.category || "";
-      categoryOpenState[`${containerId}:${name}`] = !collapsed;
+      categoryOpenState[`${containerId}:${index}`] = !collapsed;
     });
   }
 
@@ -1473,7 +1508,7 @@
     iniSection?.classList.toggle("hidden", isSandbox);
     sandboxSection?.classList.toggle("hidden", !isSandbox);
     if (isSandbox && !currentSandboxPath) {
-      sendToCSharp("load_sandbox");
+      requestSandboxLoad("", false);
     }
   }
 
@@ -3218,6 +3253,7 @@
         const lang = select?.value || "en";
         sendToCSharp("set_language", { language: lang });
         applyUiLanguage(lang);
+        reloadLocalizedConfigEntries();
         const settingsLang = document.getElementById("settings-ui-language");
         if (settingsLang) {
           settingsLang.value = lang;
@@ -3237,6 +3273,7 @@
       settingsLang.addEventListener("change", () => {
         sendToCSharp("set_language", { language: settingsLang.value });
         applyUiLanguage(settingsLang.value);
+        reloadLocalizedConfigEntries();
         updateInfoBanners({
           zomboidDataPath: document.getElementById("settings-zomboid-path")?.value || "",
           rconHost: document.getElementById("settings-rcon-host")?.value || "",
@@ -3452,10 +3489,10 @@
     }
 
     const lastIni = payload.lastIniFilePath || "";
-    if (lastIni && !hasAutoLoadedIni) {
+    if (lastIni && !hasAutoLoadedIni && !currentIniPath) {
       hasAutoLoadedIni = true;
       currentIniPath = lastIni;
-      sendToCSharp("load_ini_file", { path: lastIni });
+      requestIniLoad(lastIni, true);
     }
   }
 
@@ -3871,27 +3908,54 @@
     }
 
     if (message.type === "sandbox_loaded") {
-      if (!message.payload?.success) {
-        showToast(message.payload?.message || tr("sandbox.noFile"), false);
+      const payload = message.payload || {};
+      const requestId = payload.requestId ? String(payload.requestId) : "";
+      let pending = null;
+      if (requestId) {
+        if (!sandboxPendingLoad || String(sandboxPendingLoad.requestId) !== requestId) {
+          return;
+        }
+        pending = sandboxPendingLoad;
+        sandboxPendingLoad = null;
+      } else {
+        sandboxPendingLoad = null;
+      }
+
+      if (!payload.success) {
+        showToast(payload.message || tr("sandbox.noFile"), false);
         return;
       }
-      currentSandboxPath = message.payload?.path || "";
+
+      const container = document.getElementById("sandbox-categories-container");
+      if (pending?.auto && container?.querySelector(".config-field.modified")) {
+        return;
+      }
+
+      currentSandboxPath = payload.path || "";
       const label = document.getElementById("sandbox-file-label");
       if (label) {
         label.textContent = currentSandboxPath;
       }
-      renderIniForm(message.payload?.entries || [], {
+      renderIniForm(payload.entries || [], {
         containerId: "sandbox-categories-container",
         editorCardId: "",
         searchId: "sandbox-search"
       });
+      sandboxRenderedLanguage = payload.language || currentUiLanguage();
       return;
     }
 
     if (message.type === "sandbox_saved") {
       const success = Boolean(message.payload?.success);
-      const text = message.payload?.message || (success ? "Saved." : "Save failed.");
+      const text = message.payload?.message || (success ? tr("common.saved") : tr("common.saveFailed"));
       showToast(text, success);
+      if (success) {
+        clearSavedModifiedMarkers("sandbox-categories-container", pendingSandboxSave);
+        pendingSandboxSave = null;
+        reloadLocalizedConfigEntries();
+      } else {
+        pendingSandboxSave = null;
+      }
       return;
     }
 
@@ -3924,25 +3988,54 @@
     }
 
     if (message.type === "ini_loaded") {
-      const path = message.payload?.path || "";
-      const entries = message.payload?.entries || [];
+      const payload = message.payload || {};
+      const requestId = payload.requestId ? String(payload.requestId) : "";
+      let pending = null;
+      if (requestId) {
+        if (!iniPendingLoad || String(iniPendingLoad.requestId) !== requestId) {
+          return;
+        }
+        pending = iniPendingLoad;
+        iniPendingLoad = null;
+      } else {
+        iniPendingLoad = null;
+      }
+
+      if (payload.success === false) {
+        showToast(payload.message || tr("config.error"), false);
+        return;
+      }
+
+      const container = document.getElementById("config-categories-container");
+      if (pending?.auto && container?.querySelector(".config-field.modified")) {
+        return;
+      }
+
+      const path = payload.path || "";
+      const entries = payload.entries || [];
       currentIniPath = path;
       currentIniEntries = entries;
       setInputValue("ini-file-path", path);
       setConfigFileLabel(path);
-      const container = document.getElementById("config-categories-container");
       if (container) {
         container.innerHTML = "";
       }
       renderIniForm(entries);
-      applyConfigEditorMode("ini");
+      iniRenderedLanguage = payload.language || currentUiLanguage();
       return;
     }
 
     if (message.type === "ini_saved") {
       const success = Boolean(message.payload && message.payload.success);
-      const text = (message.payload && message.payload.message) || (success ? "Saved." : "Save failed.");
+      const text = (message.payload && message.payload.message) || (success ? tr("common.saved") : tr("common.saveFailed"));
       showToast(text, success);
+      if (success) {
+        clearSavedModifiedMarkers("config-categories-container", pendingIniSave);
+        pendingIniSave = null;
+        reloadLocalizedConfigEntries();
+      } else {
+        pendingIniSave = null;
+      }
     }
   };
 

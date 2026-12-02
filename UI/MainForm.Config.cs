@@ -422,7 +422,13 @@ public partial class MainForm
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"Failed to load INI: {ex.Message}");
+            SendToWeb("ini_loaded", new
+            {
+                success = false,
+                message = Ui("config.error", ex.Message),
+                requestId,
+                language = AppLocalizer.NormalizeLanguage(_config.UiLanguage)
+            });
         }
     }
 

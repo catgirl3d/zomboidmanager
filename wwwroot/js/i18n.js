@@ -463,6 +463,12 @@
     "settings.batSelected": "Startup .bat file selected.",
     "settings.langSaved": "Language saved",
 
+    "config.modListPlaceholder": "Separate IDs with semicolons: id1;id2;id3",
+    "config.modListTip": "Workshop IDs and Mod IDs belong together (mind the order, separator: semicolon). See also Tools → Mod Manager.",
+    "config.categoryOther": "Other",
+    "common.saved": "Saved.",
+    "common.saveFailed": "Save failed.",
+    "config.error": "Error.",
     "lang.modalTitle": "🌐 Choose language",
     "lang.modalHint": "You can change this later in Settings.",
     "lang.continue": "Continue"
@@ -906,6 +912,12 @@
     "settings.batDetected": "✅ .bat Datei automatisch erkannt:",
     "settings.langSaved": "Sprache gespeichert",
 
+    "config.modListPlaceholder": "IDs mit Semikolon trennen: id1;id2;id3",
+    "config.modListTip": "Workshop-IDs und Mod-IDs gehören zusammen (Reihenfolge beachten, Trenner: Semikolon). Übersicht auch unter Tools → Mod Manager.",
+    "config.categoryOther": "Sonstiges",
+    "common.saved": "Gespeichert.",
+    "common.saveFailed": "Speichern fehlgeschlagen.",
+    "config.error": "Fehler.",
     "lang.modalTitle": "🌐 Sprache wählen",
     "lang.modalHint": "Du kannst das später in den Einstellungen ändern.",
     "lang.continue": "Weiter"
