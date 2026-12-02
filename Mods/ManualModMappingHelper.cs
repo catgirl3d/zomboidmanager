@@ -86,7 +86,9 @@ public static class ManualModMappingHelper
         return $"{name} ({string.Join(", ", mapping.ModIds)})";
     }
 
-    public static List<string> WarnModIdsNotInConfiguredList(
+    public sealed record ModMappingWarning(string ModId, string WorkshopId);
+
+    public static List<ModMappingWarning> FindModIdsNotInConfiguredList(
         IEnumerable<ManualModMapping>? mappings,
         IEnumerable<string> configuredModIds)
     {
@@ -96,20 +98,27 @@ public static class ManualModMappingHelper
                 .Where(id => !string.IsNullOrWhiteSpace(id)),
             StringComparer.OrdinalIgnoreCase);
 
-        var warnings = new List<string>();
+        var warnings = new List<ModMappingWarning>();
         foreach (ManualModMapping mapping in Normalize(mappings))
         {
             foreach (string modId in mapping.ModIds)
             {
                 if (!configured.Contains(modId))
-                {
-                    warnings.Add(
-                        $"Mod ID '{modId}' is mapped to Workshop {mapping.WorkshopId} but is not in the configured Mods= list.");
-                }
+                    warnings.Add(new ModMappingWarning(modId, mapping.WorkshopId));
             }
         }
 
         return warnings;
+    }
+
+    public static List<string> WarnModIdsNotInConfiguredList(
+        IEnumerable<ManualModMapping>? mappings,
+        IEnumerable<string> configuredModIds)
+    {
+        return FindModIdsNotInConfiguredList(mappings, configuredModIds)
+            .Select(warning =>
+                $"Mod ID '{warning.ModId}' is mapped to Workshop {warning.WorkshopId} but is not in the configured Mods= list.")
+            .ToList();
     }
 
     public static List<ModListDisplayItem> BuildDisplayItems(

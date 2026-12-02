@@ -289,12 +289,14 @@ public partial class MainForm
         _config.ManualModMappings = normalized;
         ConfigManager.SaveImmediately(_config);
 
-        List<string> warnings = ManualModMappingHelper.WarnModIdsNotInConfiguredList(
-            normalized,
-            GetConfiguredModIds());
+        List<string> warnings = ManualModMappingHelper.FindModIdsNotInConfiguredList(
+                normalized,
+                GetConfiguredModIds())
+            .Select(warning => Ui("modMapping.notInList", warning.ModId, warning.WorkshopId))
+            .ToList();
 
         foreach (string warning in warnings)
-            SendToWeb("log", "⚠️ " + warning);
+            SendToWeb("log", warning);
 
         SendToWeb("manual_mod_mappings_saved", new
         {
