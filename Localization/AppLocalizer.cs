@@ -73,6 +73,7 @@ public static class AppLocalizer
             // Settings / general
             ["settings.saved"] = "Settings saved.",
             ["hours.saved"] = "Hours saved: {0}",
+            ["hours.none"] = "(none)",
 
             // Server control
             ["server.alreadyOnline"] = "Server already appears online (Java process detected). Press Stop first, then Start.",
@@ -197,6 +198,10 @@ public static class AppLocalizer
             ["restart.discordModUpdateNote"] = "Discord mod update note: {0}",
             ["restart.skippedInProgress"] = "Restart skipped (a restart is already in progress).",
             ["restart.waitingCleanShutdown"] = "Waiting 15 seconds for a clean shutdown...",
+            ["restart.warning10"] = "Server is restarting in 10 minutes, please find a safe place!",
+            ["restart.warning5"] = "Server is restarting in 5 minutes, better stop fighting!",
+            ["restart.warning1"] = "Server restart in 1 minute!",
+            ["restart.warningOther"] = "Server restarting in {0} minutes!",
 
             ["config.brokenTitle"] = "Settings file damaged",
             ["config.brokenBody"] =
@@ -292,6 +297,7 @@ public static class AppLocalizer
 
             ["settings.saved"] = "Einstellungen gespeichert.",
             ["hours.saved"] = "Stunden gespeichert: {0}",
+            ["hours.none"] = "(keine)",
 
             ["server.alreadyOnline"] =
                 "Server scheint bereits online (Java-Prozess erkannt). Zuerst Stop, dann Start.",
@@ -414,6 +420,10 @@ public static class AppLocalizer
             ["restart.discordModUpdateNote"] = "Discord Mod-Update-Hinweis: {0}",
             ["restart.skippedInProgress"] = "Restart übersprungen (ein Restart läuft bereits).",
             ["restart.waitingCleanShutdown"] = "Warte 15 Sekunden auf sauberen Shutdown...",
+            ["restart.warning10"] = "Server startet in 10 Minuten neu, suche dir einen sicheren Ort!",
+            ["restart.warning5"] = "Server startet in 5 Minuten neu, beende den Kampf!",
+            ["restart.warning1"] = "Serverneustart in einer Minute!",
+            ["restart.warningOther"] = "Server startet in {0} Minuten neu!",
 
             ["config.brokenTitle"] = "Einstellungsdatei beschädigt",
             ["config.brokenBody"] =

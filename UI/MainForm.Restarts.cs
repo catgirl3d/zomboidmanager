@@ -75,7 +75,7 @@ public partial class MainForm
             _config.Announce5MinBeforeRestart);
 
         string summary = hours.Count == 0
-            ? "(none)"
+            ? Ui("hours.none")
             : string.Join(", ", hours.Select(h => $"{h:00}:00"));
         SendToWeb("log", Ui("hours.saved", summary));
     }
@@ -111,9 +111,9 @@ public partial class MainForm
         // The existing 1-minute warning in ExecuteRestartRoutine is unchanged.
         string text = minutesBefore switch
         {
-            10 => "Server is restarting in 10 Minutes, please find a safe place!",
-            5 => "Server is restarting in 5 Minutes, better stop fighting!",
-            _ => $"Server restarting in {minutesBefore} minutes!"
+            10 => Ui("restart.warning10"),
+            5 => Ui("restart.warning5"),
+            _ => Ui("restart.warningOther", minutesBefore)
         };
 
         string escaped = text.Replace("\"", "\\\"");
@@ -277,9 +277,10 @@ public partial class MainForm
             Mirror(Ui("restart.routineStarted"));
             Mirror(Ui("restart.startFile", batPath));
 
-            Mirror(Ui("rcon.prefix", "servermsg \"Server restart in 1 minute!\""));
+            string oneMinuteCommand = $"servermsg \"{Ui("restart.warning1")}\"";
+            Mirror(Ui("rcon.prefix", oneMinuteCommand));
             string msgResponse = await _rconManager.SendCommandAsync(
-                host, port, password, "servermsg \"Server restart in 1 minute!\"");
+                host, port, password, oneMinuteCommand);
             Mirror(Ui("rcon.response", msgResponse));
 
             Mirror(Ui("restart.waiting55"));

@@ -102,9 +102,9 @@
     "restarts.stopScheduler": "⏹️ Stop scheduler",
     "restarts.warningsTitle": "Restart Warnings",
     "restarts.announce10": "Announce 10 minutes before restart",
-    "restarts.announce10Preview": "“Server is restarting in 10 Minutes, please find a safe place!”",
+    "restarts.announce10Preview": "“Server is restarting in 10 minutes, please find a safe place!”",
     "restarts.announce5": "Announce 5 minutes before restart",
-    "restarts.announce5Preview": "“Server is restarting in 5 Minutes, better stop fighting!”",
+    "restarts.announce5Preview": "“Server is restarting in 5 minutes, better stop fighting!”",
     "restarts.logTitle": "Activity Log",
 
     "modRestart.title": "Mod Update Auto-Restart",
@@ -572,9 +572,9 @@
     "restarts.stopScheduler": "⏹️ Scheduler stoppen",
     "restarts.warningsTitle": "Neustart-Warnungen",
     "restarts.announce10": "10 Minuten vor dem Neustart ankündigen",
-    "restarts.announce10Preview": "„Server is restarting in 10 Minutes, please find a safe place!“",
+    "restarts.announce10Preview": "„Server startet in 10 Minuten neu, suche dir einen sicheren Ort!“",
     "restarts.announce5": "5 Minuten vor dem Neustart ankündigen",
-    "restarts.announce5Preview": "„Server is restarting in 5 Minutes, better stop fighting!“",
+    "restarts.announce5Preview": "„Server startet in 5 Minuten neu, beende den Kampf!“",
     "restarts.logTitle": "Aktivitätslog",
 
     "modRestart.title": "Mod-Update Auto-Neustart",
