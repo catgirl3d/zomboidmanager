@@ -52,6 +52,15 @@ The solution contains the app and the xUnit project. For a single project:
 dotnet test ZomboidManager.Tests/ZomboidManager.Tests.csproj
 ```
 
+### JavaScript tests
+
+The WebView UI has Node-based unit and browser characterization tests. They require Node.js 21+ and use the installed Edge/Chrome through `playwright-core`; no browser download is needed.
+
+```powershell
+npm install
+npm run test:js
+```
+
 ## Sensitive data
 
 - Real `config.json` (paths, RCON password, Discord webhook) must **never** be committed.
