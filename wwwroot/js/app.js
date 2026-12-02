@@ -2048,7 +2048,7 @@
     adminCommandsLoading = true;
     const list = document.getElementById("admin-cmd-list");
     if (list && !list.children.length) {
-      list.innerHTML = `<p class="muted">${tr("adminCmd.loading") || "Loading…"}</p>`;
+      list.innerHTML = `<p class="muted">${tr("adminCmd.loading")}</p>`;
     }
     // file:// fetch is blocked in WebView2 — load via the C# bridge instead.
     sendToCSharp("get_admin_commands");
@@ -2066,12 +2066,12 @@
         : payload.data;
       adminCommandsData = (json && json.commands) || [];
       if (!adminCommandsData.length) {
-        showAdminCommandsLoadFailed("empty commands list");
+        showAdminCommandsLoadFailed(tr("adminCmd.emptyList"));
         return;
       }
       renderAdminCommands();
     } catch (err) {
-      showAdminCommandsLoadFailed(err?.message || "parse error");
+      showAdminCommandsLoadFailed(err?.message || tr("adminCmd.parseError"));
     }
   }
 
@@ -3198,10 +3198,10 @@
       applyManualModMappings(payload.mappings);
     }
     if (source) {
-      source.textContent = payload.path ? `Quelle: ${payload.path}` : "";
+      source.textContent = payload.path ? `${tr("mod.source")}: ${payload.path}` : "";
     }
     if (stats) {
-      stats.textContent = `Workshop-IDs: ${payload.workshopCount ?? 0} · Mod-IDs: ${payload.modCount ?? 0} · Einträge: ${(payload.mods || []).length}`;
+      stats.textContent = `${tr("mod.workshopIds")}: ${payload.workshopCount ?? 0} · ${tr("mod.modIds")}: ${payload.modCount ?? 0} · ${tr("mod.entries")}: ${(payload.mods || []).length}`;
     }
 
     const isList = modViewMode === "list";
@@ -3215,7 +3215,7 @@
     }
 
     mods.forEach((mod) => {
-      const title = mod.name || mod.modId || mod.workshopId || "Unknown mod";
+      const title = mod.name || mod.modId || mod.workshopId || tr("mod.unknown");
       const ids = Array.isArray(mod.modIds) && mod.modIds.length
         ? mod.modIds
         : (mod.modId ? [mod.modId] : []);
@@ -3567,7 +3567,7 @@
     }
 
     if (message.type === "confirm_update") {
-      const msg = (message.payload && message.payload.message) || "Fortfahren?";
+      const msg = (message.payload && message.payload.message) || tr("common.continuePrompt");
       if (confirm(msg)) {
         switchTab("server");
         sendToCSharp("update_server_confirmed");
@@ -3646,7 +3646,7 @@
 
     if (message.type === "update_result") {
       const status = (message.payload && message.payload.status) || "";
-      const text = (message.payload && message.payload.text) || "No update information available.";
+      const text = (message.payload && message.payload.text) || tr("appUpdate.noInfo");
       const updateBtn = document.querySelector('button[onclick*="check_updates"]');
 
       if (status === "checking" || status === "downloading" || status === "applying" || status === "busy") {
@@ -3935,7 +3935,7 @@
         result.textContent = text;
         result.style.color = success ? "var(--success)" : "var(--error)";
       }
-      showToast(text || (success ? "OK" : "Failed"), success);
+      showToast(text || (success ? tr("common.ok") : tr("common.failed")), success);
       if (success && String(message.payload?.command || "").startsWith("adduser")) {
         const pw = document.getElementById("wl-password");
         if (pw) pw.value = "";
