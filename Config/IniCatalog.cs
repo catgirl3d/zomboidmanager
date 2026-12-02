@@ -2,116 +2,129 @@ namespace ZomboidManager;
 
 /// <summary>
 /// Human-readable labels + categories for Project Zomboid server.ini keys.
-/// Display names are German by default (UI localization can map later).
+/// Labels are resolved per UI language; unknown keys fall back to a prettified key.
 /// </summary>
 public static class IniCatalog
 {
     public sealed record Meta(string DisplayName, string Category, string InputType = "text", int Order = 100);
 
-    private static readonly Dictionary<string, Meta> Map = new(StringComparer.OrdinalIgnoreCase)
-    {
-        // Allgemein / Server
-        ["PublicName"] = new("Öffentlicher Servername", "Allgemein", "text", 10),
-        ["PublicDescription"] = new("Serverbeschreibung", "Allgemein", "text", 20),
-        ["Open"] = new("Server ist öffentlich gelistet", "Allgemein", "checkbox", 30),
-        ["PauseEmpty"] = new("Spielwelt pausiert ohne Spieler", "Allgemein", "checkbox", 40),
-        ["SaveWorldEveryMinutes"] = new("Welt speichern alle X Minuten", "Allgemein", "number", 50),
-        ["ServerWelcomeMessage"] = new("Willkommensnachricht", "Allgemein", "text", 60),
-        ["ResetID"] = new("Reset-ID (Welt-Reset Kennung)", "Allgemein", "number", 70),
-        ["ServerPlayerID"] = new("Server Player-ID", "Allgemein", "number", 80),
+    private sealed record Entry(string En, string De, string CategoryKey, string InputType, int Order);
 
-        // Netzwerk
-        ["DefaultPort"] = new("Standard-Port (UDP)", "Netzwerk", "number", 10),
-        ["UDPPort"] = new("UDP-Port", "Netzwerk", "number", 20),
-        ["SteamPort1"] = new("Steam Port 1", "Netzwerk", "number", 30),
-        ["SteamPort2"] = new("Steam Port 2", "Netzwerk", "number", 40),
-        ["MaxPlayers"] = new("Maximale Spieleranzahl", "Spieler", "number", 10),
-        ["MaxAccountsPerUser"] = new("Max. Accounts pro Steam-User", "Spieler", "number", 20),
-        ["PingLimit"] = new("Ping-Limit (ms)", "Netzwerk", "number", 50),
-        ["UPnP"] = new("UPnP aktivieren", "Netzwerk", "checkbox", 60),
+    private sealed record Category(string Key, string En, string De);
 
-        // Sicherheit / RCON
-        ["Password"] = new("Server-Passwort", "Sicherheit", "password", 10),
-        ["PasswordRequired"] = new("Passwort erforderlich", "Sicherheit", "checkbox", 15),
-        ["RCONPort"] = new("RCON-Port", "Sicherheit", "number", 20),
-        ["RCONPassword"] = new("RCON-Passwort", "Sicherheit", "password", 30),
-        ["DoLuaChecksum"] = new("Lua-Checksum prüfen", "Sicherheit", "checkbox", 40),
-        ["DenyLoginOnOverloadedServer"] = new("Login bei Überlastung ablehnen", "Sicherheit", "checkbox", 50),
-        ["KickFastPlayers"] = new("Zu schnelle Spieler kicken", "Sicherheit", "checkbox", 60),
-        ["AntiCheatProtectionType"] = new("Anti-Cheat Schutztyp", "Sicherheit", "number", 70),
-        ["AntiCheatProtectionType2"] = new("Anti-Cheat Schutztyp 2", "Sicherheit", "number", 71),
-        ["AntiCheatProtectionType3"] = new("Anti-Cheat Schutztyp 3", "Sicherheit", "number", 72),
-
-        // PVP / Chat
-        ["PVP"] = new("PvP aktiviert", "Kampf & PvP", "checkbox", 10),
-        ["PVPLogToChat"] = new("PvP-Log in den Chat", "Kampf & PvP", "checkbox", 20),
-        ["PVPLogToFile"] = new("PvP-Log in Datei", "Kampf & PvP", "checkbox", 30),
-        ["SafetySystem"] = new("Sicherheitssystem (PvP-Schutz)", "Kampf & PvP", "checkbox", 40),
-        ["ShowSafety"] = new("Sicherheitsstatus anzeigen", "Kampf & PvP", "checkbox", 50),
-        ["SafetyToggleTimer"] = new("Sicherheits-Umschaltzeit (Sek.)", "Kampf & PvP", "number", 60),
-        ["SafetyCooldownTimer"] = new("Sicherheits-Abklingzeit (Sek.)", "Kampf & PvP", "number", 70),
-        ["SafetyDisconnectDelay"] = new("Sicherheits-Disconnect-Verzögerung", "Kampf & PvP", "number", 80),
-        ["GlobalChat"] = new("Globaler Chat", "Chat", "checkbox", 10),
-        ["ChatStreams"] = new("Chat-Kanäle", "Chat", "text", 20),
-        ["DiscordEnable"] = new("Discord-Integration", "Chat", "checkbox", 30),
-        ["DiscordToken"] = new("Discord Bot-Token", "Chat", "password", 40),
-        ["DiscordChannel"] = new("Discord Kanal", "Chat", "text", 50),
-
-        // Spieleranzeige
-        ["DisplayUserName"] = new("Spielernamen anzeigen", "Spieler", "checkbox", 30),
-        ["ShowFirstAndLastName"] = new("Vor- und Nachnamen anzeigen", "Spieler", "checkbox", 40),
-        ["UsernameDisguises"] = new("Namens-Verkleidungen erlauben", "Spieler", "checkbox", 50),
-        ["HideDisguisedUserName"] = new("Verkleidete Namen verstecken", "Spieler", "checkbox", 60),
-        ["MouseOverToSeeDisplayName"] = new("Namen nur per Mauszeiger", "Spieler", "checkbox", 70),
-
-        // Spawn / Map
-        ["Map"] = new("Karten / Maps", "Welt & Spawn", "text", 10),
-        ["SpawnPoint"] = new("Spawn-Punkt (x,y,z)", "Welt & Spawn", "text", 20),
-        ["SpawnItems"] = new("Spawn-Gegenstände", "Welt & Spawn", "text", 30),
-        ["PlayerRespawnWithSelf"] = new("Respawn bei eigener Leiche", "Welt & Spawn", "checkbox", 40),
-        ["PlayerRespawnWithOther"] = new("Respawn bei fremder Leiche", "Welt & Spawn", "checkbox", 50),
-        ["HoursForLootRespawn"] = new("Stunden bis Loot-Respawn", "Welt & Spawn", "number", 60),
-        ["MaxItemsForLootRespawn"] = new("Max. Items für Loot-Respawn", "Welt & Spawn", "number", 70),
-        ["ConstructionPreventsLootRespawn"] = new("Bauten verhindern Loot-Respawn", "Welt & Spawn", "checkbox", 80),
-
-        ["WorkshopItems"] = new("Workshop-IDs (Steam)", "Mods & Workshop", "modlist", 10),
-        ["Mods"] = new("Mod-IDs (Spiel)", "Mods & Workshop", "modlist", 20),
-
-        // Steam
-        ["SteamScoreboard"] = new("Steam Scoreboard", "Steam", "checkbox", 10),
-        ["SteamVAC"] = new("Steam VAC", "Steam", "checkbox", 20),
-
-        // Performance
-        ["FastForwardMultiplier"] = new("Zeitraffer-Multiplikator", "Leistung", "number", 20),
-        ["NightLengthModifier"] = new("Nachtlänge-Modifikator", "Leistung", "number", 30),
-
-        // Combat-related that may appear in server.ini / mods
-        ["MultiHitZombies"] = new("Mehrfachtreffer bei Zombies", "Kampf & PvP", "checkbox", 5),
-        ["AttackBlockMovements"] = new("Angriff blockiert Bewegung", "Kampf & PvP", "checkbox", 6),
-        ["MeleeHitReaction"] = new("Nahkampf-Trefferreaktion", "Kampf & PvP", "text", 7),
-    };
-
-    private static readonly string[] CategoryOrder =
+    private static readonly Category[] Categories =
     [
-        "Mods & Workshop",
-        "Allgemein",
-        "Netzwerk",
-        "Sicherheit",
-        "Spieler",
-        "Kampf & PvP",
-        "Chat",
-        "Welt & Spawn",
-        "Steam",
-        "Leistung",
-        "Sonstiges"
+        new("mods", "Mods & Workshop", "Mods & Workshop"),
+        new("general", "General", "Allgemein"),
+        new("network", "Network", "Netzwerk"),
+        new("security", "Security", "Sicherheit"),
+        new("players", "Players", "Spieler"),
+        new("combat", "Combat & PvP", "Kampf & PvP"),
+        new("chat", "Chat", "Chat"),
+        new("world", "World & Spawn", "Welt & Spawn"),
+        new("steam", "Steam", "Steam"),
+        new("performance", "Performance", "Leistung"),
+        new("other", "Other", "Sonstiges")
     ];
 
-    public static Meta Resolve(string key, string value)
+    private static readonly Dictionary<string, Entry> Map = new(StringComparer.OrdinalIgnoreCase)
     {
-        if (Map.TryGetValue(key, out Meta? meta))
-            return meta;
+        // General / server
+        ["PublicName"] = new("Public server name", "Öffentlicher Servername", "general", "text", 10),
+        ["PublicDescription"] = new("Server description", "Serverbeschreibung", "general", "text", 20),
+        ["Open"] = new("Server listed publicly", "Server ist öffentlich gelistet", "general", "checkbox", 30),
+        ["PauseEmpty"] = new("Pause world when empty", "Spielwelt pausiert ohne Spieler", "general", "checkbox", 40),
+        ["SaveWorldEveryMinutes"] = new("Save world every X minutes", "Welt speichern alle X Minuten", "general", "number", 50),
+        ["ServerWelcomeMessage"] = new("Welcome message", "Willkommensnachricht", "general", "text", 60),
+        ["ResetID"] = new("Reset ID (world reset identifier)", "Reset-ID (Welt-Reset Kennung)", "general", "number", 70),
+        ["ServerPlayerID"] = new("Server player ID", "Server-Spieler-ID", "general", "number", 80),
 
-        string category = "Sonstiges";
+        // Network
+        ["DefaultPort"] = new("Default port (UDP)", "Standard-Port (UDP)", "network", "number", 10),
+        ["UDPPort"] = new("UDP port", "UDP-Port", "network", "number", 20),
+        ["SteamPort1"] = new("Steam port 1", "Steam Port 1", "network", "number", 30),
+        ["SteamPort2"] = new("Steam port 2", "Steam Port 2", "network", "number", 40),
+        ["MaxPlayers"] = new("Maximum players", "Maximale Spieleranzahl", "players", "number", 10),
+        ["MaxAccountsPerUser"] = new("Max accounts per Steam user", "Max. Accounts pro Steam-User", "players", "number", 20),
+        ["PingLimit"] = new("Ping limit (ms)", "Ping-Limit (ms)", "network", "number", 50),
+        ["UPnP"] = new("Enable UPnP", "UPnP aktivieren", "network", "checkbox", 60),
+
+        // Security / RCON
+        ["Password"] = new("Server password", "Server-Passwort", "security", "password", 10),
+        ["PasswordRequired"] = new("Password required", "Passwort erforderlich", "security", "checkbox", 15),
+        ["RCONPort"] = new("RCON port", "RCON-Port", "security", "number", 20),
+        ["RCONPassword"] = new("RCON password", "RCON-Passwort", "security", "password", 30),
+        ["DoLuaChecksum"] = new("Verify Lua checksum", "Lua-Checksum prüfen", "security", "checkbox", 40),
+        ["DenyLoginOnOverloadedServer"] = new("Deny login when overloaded", "Login bei Überlastung ablehnen", "security", "checkbox", 50),
+        ["KickFastPlayers"] = new("Kick fast players", "Zu schnelle Spieler kicken", "security", "checkbox", 60),
+        ["AntiCheatProtectionType"] = new("Anti-cheat protection type", "Anti-Cheat Schutztyp", "security", "number", 70),
+        ["AntiCheatProtectionType2"] = new("Anti-cheat protection type 2", "Anti-Cheat Schutztyp 2", "security", "number", 71),
+        ["AntiCheatProtectionType3"] = new("Anti-cheat protection type 3", "Anti-Cheat Schutztyp 3", "security", "number", 72),
+
+        // PvP / chat
+        ["PVP"] = new("PvP enabled", "PvP aktiviert", "combat", "checkbox", 10),
+        ["PVPLogToChat"] = new("PvP log to chat", "PvP-Log in den Chat", "combat", "checkbox", 20),
+        ["PVPLogToFile"] = new("PvP log to file", "PvP-Log in Datei", "combat", "checkbox", 30),
+        ["SafetySystem"] = new("Safety system (PvP protection)", "Sicherheitssystem (PvP-Schutz)", "combat", "checkbox", 40),
+        ["ShowSafety"] = new("Show safety status", "Sicherheitsstatus anzeigen", "combat", "checkbox", 50),
+        ["SafetyToggleTimer"] = new("Safety toggle time (sec.)", "Sicherheits-Umschaltzeit (Sek.)", "combat", "number", 60),
+        ["SafetyCooldownTimer"] = new("Safety cooldown (sec.)", "Sicherheits-Abklingzeit (Sek.)", "combat", "number", 70),
+        ["SafetyDisconnectDelay"] = new("Safety disconnect delay", "Sicherheits-Disconnect-Verzögerung", "combat", "number", 80),
+        ["GlobalChat"] = new("Global chat", "Globaler Chat", "chat", "checkbox", 10),
+        ["ChatStreams"] = new("Chat streams", "Chat-Kanäle", "chat", "text", 20),
+        ["DiscordEnable"] = new("Discord integration", "Discord-Integration", "chat", "checkbox", 30),
+        ["DiscordToken"] = new("Discord bot token", "Discord Bot-Token", "chat", "password", 40),
+        ["DiscordChannel"] = new("Discord channel", "Discord Kanal", "chat", "text", 50),
+
+        // Player display
+        ["DisplayUserName"] = new("Show player names", "Spielernamen anzeigen", "players", "checkbox", 30),
+        ["ShowFirstAndLastName"] = new("Show first and last names", "Vor- und Nachnamen anzeigen", "players", "checkbox", 40),
+        ["UsernameDisguises"] = new("Allow name disguises", "Namens-Verkleidungen erlauben", "players", "checkbox", 50),
+        ["HideDisguisedUserName"] = new("Hide disguised names", "Verkleidete Namen verstecken", "players", "checkbox", 60),
+        ["MouseOverToSeeDisplayName"] = new("Show names on mouse over", "Anzeigenamen bei Mauszeigerkontakt anzeigen", "players", "checkbox", 70),
+
+        // Spawn / map
+        ["Map"] = new("Maps", "Karten / Maps", "world", "text", 10),
+        ["SpawnPoint"] = new("Spawn point (x,y,z)", "Spawn-Punkt (x,y,z)", "world", "text", 20),
+        ["SpawnItems"] = new("Spawn items", "Spawn-Gegenstände", "world", "text", 30),
+        ["PlayerRespawnWithSelf"] = new("Respawn at own corpse", "Respawn bei eigener Leiche", "world", "checkbox", 40),
+        ["PlayerRespawnWithOther"] = new("Respawn at another corpse", "Respawn bei fremder Leiche", "world", "checkbox", 50),
+        ["HoursForLootRespawn"] = new("Hours until loot respawn", "Stunden bis Loot-Respawn", "world", "number", 60),
+        ["MaxItemsForLootRespawn"] = new("Max items for loot respawn", "Max. Items für Loot-Respawn", "world", "number", 70),
+        ["ConstructionPreventsLootRespawn"] = new("Construction prevents loot respawn", "Bauten verhindern Loot-Respawn", "world", "checkbox", 80),
+
+        ["WorkshopItems"] = new("Workshop IDs (Steam)", "Workshop-IDs (Steam)", "mods", "modlist", 10),
+        ["Mods"] = new("Mod IDs (game)", "Mod-IDs (Spiel)", "mods", "modlist", 20),
+
+        // Steam
+        ["SteamScoreboard"] = new("Steam scoreboard", "Steam Scoreboard", "steam", "checkbox", 10),
+        ["SteamVAC"] = new("Steam VAC", "Steam VAC", "steam", "checkbox", 20),
+
+        // Performance
+        ["FastForwardMultiplier"] = new("Fast-forward multiplier", "Zeitraffer-Multiplikator", "performance", "number", 20),
+        ["NightLengthModifier"] = new("Night length modifier", "Nachtlänge-Modifikator", "performance", "number", 30),
+
+        // Combat-related mods that may appear in server.ini
+        ["MultiHitZombies"] = new("Multiple hits on zombies", "Mehrfachtreffer bei Zombies", "combat", "checkbox", 5),
+        ["AttackBlockMovements"] = new("Attacks block movement", "Angriff blockiert Bewegung", "combat", "checkbox", 6),
+        ["MeleeHitReaction"] = new("Melee hit reaction", "Nahkampf-Trefferreaktion", "combat", "text", 7)
+    };
+
+    public static IReadOnlyCollection<string> KnownKeys => Map.Keys;
+
+    public static Meta Resolve(string key, string value, string? language)
+    {
+        string lang = AppLocalizer.NormalizeLanguage(language);
+        if (Map.TryGetValue(key, out Entry? entry))
+        {
+            return new Meta(
+                lang == "de" ? entry.De : entry.En,
+                CategoryName(entry.CategoryKey, lang),
+                entry.InputType,
+                entry.Order);
+        }
+
+        string categoryKey = "other";
         string inputType = "text";
         bool isBool = string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)
                       || string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
@@ -125,33 +138,33 @@ public static class IniCatalog
         {
             inputType = "number";
             if (key.Contains("Port", StringComparison.OrdinalIgnoreCase))
-                category = "Netzwerk";
+                categoryKey = "network";
         }
 
         if (key.Contains("Password", StringComparison.OrdinalIgnoreCase)
             || key.Contains("Passwd", StringComparison.OrdinalIgnoreCase)
             || key.Contains("Token", StringComparison.OrdinalIgnoreCase))
         {
-            category = "Sicherheit";
+            categoryKey = "security";
             inputType = "password";
         }
 
         if (key.Equals("WorkshopItems", StringComparison.OrdinalIgnoreCase)
             || key.Equals("Mods", StringComparison.OrdinalIgnoreCase))
         {
-            category = "Mods & Workshop";
+            categoryKey = "mods";
             inputType = "modlist";
         }
         else if (key.Contains("Workshop", StringComparison.OrdinalIgnoreCase))
         {
             // Non-ID workshop-related leftovers → Steam
-            category = "Steam";
+            categoryKey = "steam";
         }
         else if (key.Contains("Mod", StringComparison.OrdinalIgnoreCase)
                  && !key.Contains("Mode", StringComparison.OrdinalIgnoreCase))
         {
             // Avoid dumping unrelated *Mod* keys into Mods & Workshop
-            category = "Allgemein";
+            categoryKey = "general";
         }
 
         if (key.Contains("PVP", StringComparison.OrdinalIgnoreCase)
@@ -161,20 +174,27 @@ public static class IniCatalog
             || key.Contains("Zombie", StringComparison.OrdinalIgnoreCase)
             || key.Contains("Safety", StringComparison.OrdinalIgnoreCase))
         {
-            category = "Kampf & PvP";
+            categoryKey = "combat";
         }
 
         if (isBool)
             inputType = "checkbox";
 
-        return new Meta(PrettifyKey(key), category, inputType, 500);
+        return new Meta(PrettifyKey(key), CategoryName(categoryKey, lang), inputType, 500);
     }
 
-    public static int CategorySortIndex(string category)
+    public static int CategorySortIndex(string category, string? language)
     {
-        int idx = Array.FindIndex(CategoryOrder, c =>
-            string.Equals(c, category, StringComparison.OrdinalIgnoreCase));
-        return idx >= 0 ? idx : 999;
+        string lang = AppLocalizer.NormalizeLanguage(language);
+        for (int index = 0; index < Categories.Length; index++)
+        {
+            Category candidate = Categories[index];
+            string name = lang == "de" ? candidate.De : candidate.En;
+            if (string.Equals(name, category, StringComparison.OrdinalIgnoreCase))
+                return index;
+        }
+
+        return 999;
     }
 
     public static string PrettifyKey(string key)
@@ -192,5 +212,16 @@ public static class IniCatalog
         }
 
         return new string(chars.ToArray());
+    }
+
+    private static string CategoryName(string key, string lang)
+    {
+        foreach (Category category in Categories)
+        {
+            if (string.Equals(category.Key, key, StringComparison.OrdinalIgnoreCase))
+                return lang == "de" ? category.De : category.En;
+        }
+
+        return lang == "de" ? "Sonstiges" : "Other";
     }
 }

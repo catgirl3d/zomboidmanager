@@ -208,12 +208,12 @@ public static class SandboxManager
         File.WriteAllText(filePath, string.Join(Environment.NewLine, output) + Environment.NewLine, Utf8NoBom);
     }
 
-    public static List<IniEntry> ParseToEntries(Dictionary<string, string> raw)
+    public static List<IniEntry> ParseToEntries(Dictionary<string, string> raw, string? language)
     {
         var entries = new List<IniEntry>();
         foreach (KeyValuePair<string, string> pair in raw)
         {
-            SandboxCatalog.Meta meta = SandboxCatalog.Resolve(pair.Key, pair.Value);
+            SandboxCatalog.Meta meta = SandboxCatalog.Resolve(pair.Key, pair.Value, language);
             string category = meta.Category;
             string inputType = meta.InputType;
 
@@ -244,7 +244,7 @@ public static class SandboxManager
         }
 
         return entries
-            .OrderBy(e => SandboxCatalog.CategorySortIndex(e.Category))
+            .OrderBy(e => SandboxCatalog.CategorySortIndex(e.Category, language))
             .ThenBy(e => e.Order)
             .ThenBy(e => e.DisplayName, StringComparer.CurrentCultureIgnoreCase)
             .ToList();

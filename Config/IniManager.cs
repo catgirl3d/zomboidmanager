@@ -95,7 +95,7 @@ public static class IniManager
         File.WriteAllLines(filePath, lines);
     }
 
-    public static List<IniEntry> ParseToEntries(Dictionary<string, string> raw)
+    public static List<IniEntry> ParseToEntries(Dictionary<string, string> raw, string? language)
     {
         ArgumentNullException.ThrowIfNull(raw);
 
@@ -104,7 +104,7 @@ public static class IniManager
         {
             string key = pair.Key;
             string value = pair.Value ?? string.Empty;
-            IniCatalog.Meta meta = IniCatalog.Resolve(key, value);
+            IniCatalog.Meta meta = IniCatalog.Resolve(key, value, language);
 
             string inputType = meta.InputType;
             bool isBoolValue = string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)
@@ -125,7 +125,7 @@ public static class IniManager
         }
 
         return entries
-            .OrderBy(e => IniCatalog.CategorySortIndex(e.Category))
+            .OrderBy(e => IniCatalog.CategorySortIndex(e.Category, language))
             .ThenBy(e => e.Order)
             .ThenBy(e => e.DisplayName, StringComparer.CurrentCultureIgnoreCase)
             .ToList();

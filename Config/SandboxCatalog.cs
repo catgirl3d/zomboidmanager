@@ -2,55 +2,73 @@ namespace ZomboidManager;
 
 /// <summary>
 /// Dedicated category map for SandboxVars.lua (independent from server.ini IniCatalog).
+/// Labels are resolved per UI language; unknown keys fall back to a prettified key.
 /// </summary>
 public static class SandboxCatalog
 {
     public sealed record Meta(string DisplayName, string Category, string InputType = "text", int Order = 100);
 
-    private static readonly string[] CategoryOrder =
+    private sealed record Entry(string En, string De, string CategoryKey, string InputType, int Order);
+
+    private sealed record Category(string Key, string En, string De);
+
+    private static readonly Category[] Categories =
     [
-        "Welt & Zeit",
-        "Zombies",
-        "Loot",
-        "Charakter & Skills",
-        "Kampf",
-        "Fahrzeuge",
-        "Farming & Tiere",
-        "Wetter & Natur",
-        "Krankheit & Verletzung",
-        "Map & Meta",
-        "Multiplayer",
-        "Sonstiges"
+        new("worldTime", "World & Time", "Welt & Zeit"),
+        new("zombies", "Zombies", "Zombies"),
+        new("loot", "Loot", "Loot"),
+        new("character", "Character & Skills", "Charakter & Skills"),
+        new("combat", "Combat", "Kampf"),
+        new("vehicles", "Vehicles", "Fahrzeuge"),
+        new("farming", "Farming & Animals", "Landwirtschaft & Tiere"),
+        new("weather", "Weather & Nature", "Wetter & Natur"),
+        new("illness", "Illness & Injury", "Krankheit & Verletzung"),
+        new("map", "Map & Meta", "Map & Meta"),
+        new("multiplayer", "Multiplayer", "Multiplayer"),
+        new("other", "Other", "Sonstiges")
     ];
 
-    /// <summary>
-    /// Explicit overrides for well-known sandbox keys (German labels preserved where previously used).
-    /// </summary>
-    private static readonly Dictionary<string, Meta> Map = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, Entry> Map = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["MultiHitZombies"] = new("Mehrfachtreffer bei Zombies", "Kampf", "checkbox", 10),
-        ["AttackBlockMovements"] = new("Angriff blockiert Bewegung", "Kampf", "checkbox", 20),
-        ["MeleeHitReaction"] = new("Nahkampf-Trefferreaktion", "Kampf", "text", 30),
+        ["MultiHitZombies"] = new("Multiple hits on zombies", "Mehrfachtreffer bei Zombies", "combat", "checkbox", 10),
+        ["AttackBlockMovements"] = new("Attacks block movement", "Angriff blockiert Bewegung", "combat", "checkbox", 20),
+        ["MeleeHitReaction"] = new("Melee hit reaction", "Nahkampf-Trefferreaktion", "combat", "text", 30)
     };
 
-    public static Meta Resolve(string key, string value)
-    {
-        if (Map.TryGetValue(key, out Meta? meta))
-            return meta;
+    public static IReadOnlyCollection<string> KnownKeys => Map.Keys;
 
-        string category = Categorize(key);
-        string inputType = InferInputType(key, value);
-        return new Meta(IniCatalog.PrettifyKey(key), category, inputType, 500);
+    public static Meta Resolve(string key, string value, string? language)
+    {
+        string lang = AppLocalizer.NormalizeLanguage(language);
+        if (Map.TryGetValue(key, out Entry? entry))
+        {
+            return new Meta(
+                lang == "de" ? entry.De : entry.En,
+                CategoryName(entry.CategoryKey, lang),
+                entry.InputType,
+                entry.Order);
+        }
+
+        return new Meta(
+            IniCatalog.PrettifyKey(key),
+            CategoryName(Categorize(key), lang),
+            InferInputType(key, value),
+            500);
     }
 
-    public static int CategorySortIndex(string category)
+    public static int CategorySortIndex(string category, string? language)
     {
-        int idx = Array.FindIndex(CategoryOrder, c =>
-            string.Equals(c, category, StringComparison.OrdinalIgnoreCase));
-        return idx >= 0 ? idx : 999;
-    }
+        string lang = AppLocalizer.NormalizeLanguage(language);
+        for (int index = 0; index < Categories.Length; index++)
+        {
+            Category candidate = Categories[index];
+            string name = lang == "de" ? candidate.De : candidate.En;
+            if (string.Equals(name, category, StringComparison.OrdinalIgnoreCase))
+                return index;
+        }
 
-    public static IReadOnlyList<string> Categories => CategoryOrder;
+        return 999;
+    }
 
     private static string Categorize(string key)
     {
@@ -58,63 +76,63 @@ public static class SandboxCatalog
                 "Zombie", "Zombies", "Population", "RespawnHours", "Rally", "Sight", "Hearing",
                 "Memory", "Speed", "Strength", "Toughness", "Cognition", "Crawl", "FakeDead",
                 "Thump", "Door", "Fence", "Sprinter", "Shambler", "Fast", "Slow", "Distribution"))
-            return "Zombies";
+            return "zombies";
 
         if (Matches(key,
                 "Loot", "Food", "Weapon", "Ammo", "Medical", "Literature", "Mechanic", "OtherLoot",
                 "Rarity", "Container", "Refrigerator", "Freezer", "SurvivorHouse"))
-            return "Loot";
+            return "loot";
 
         if (Matches(key,
                 "XP", "Skill", "Perk", "Character", "Stats", "Endurance", "Hunger", "Thirst",
                 "Fatigue", "Stress", "Morale", "Panic", "Boredom", "Unhappiness", "Nutrition",
                 "Calories", "Weight", "StarterKit", "Trait", "Profession"))
-            return "Charakter & Skills";
+            return "character";
 
         if (Matches(key,
                 "Hit", "Damage", "Combat", "Weapon", "Firearm", "Reload", "Aim", "Melee",
                 "MultiHit", "Attack", "Injury", "Fracture", "Wound"))
-            return "Kampf";
+            return "combat";
 
         if (Matches(key,
                 "Car", "Vehicle", "Gas", "Fuel", "Engine", "Traffic", "Parking", "Siren"))
-            return "Fahrzeuge";
+            return "vehicles";
 
         if (Matches(key,
                 "Farm", "Plant", "Crop", "Animal", "Livestock", "Compost", "Nature", "Erosion",
                 "PlantResilience", "Farming"))
-            return "Farming & Tiere";
+            return "farming";
 
         if (Matches(key,
                 "Weather", "Rain", "Snow", "Temperature", "Climate", "Fog", "Wind", "Day",
                 "Night", "Moon", "Season", "Temperature"))
-            return "Wetter & Natur";
+            return "weather";
 
         if (Matches(key,
                 "Virus", "Infection", "Poison", "Illness", "Sickness", "Blood", "Mortality",
                 "Transmission", "Incubation", "Zombification"))
-            return "Krankheit & Verletzung";
+            return "illness";
 
         if (Matches(key,
                 "Map", "World", "Meta", "Helicopter", "MetaEvent", "Alarm", "HouseAlarm",
                 "Generator", "Power", "Water", "Shutoff", "Electricity", "HoursFor",
                 "Time", "StartMonth", "StartDay", "StartYear", "StartTime", "DayLength",
                 "Fire", "Smoke", "Light"))
-            return "Welt & Zeit";
+            return "worldTime";
 
         if (Matches(key,
                 "Map", "Tile", "Room", "Building", "World", "Spawn", "Safehouse", "Faction"))
-            return "Map & Meta";
+            return "map";
 
         if (Matches(key,
                 "Player", "PVP", "Sleep", "Chat", "Voice", "Admin", "Connected", "Multiplayer"))
-            return "Multiplayer";
+            return "multiplayer";
 
-        return "Sonstiges";
+        return "other";
     }
 
     private static bool Matches(string key, params string[] needles) =>
-        needles.Any(n => key.Contains(n, StringComparison.OrdinalIgnoreCase));
+        needles.Any(needle => key.Contains(needle, StringComparison.OrdinalIgnoreCase));
 
     private static string InferInputType(string key, string value)
     {
@@ -130,5 +148,16 @@ public static class SandboxCatalog
             return "number";
 
         return "text";
+    }
+
+    private static string CategoryName(string key, string lang)
+    {
+        foreach (Category category in Categories)
+        {
+            if (string.Equals(category.Key, key, StringComparison.OrdinalIgnoreCase))
+                return lang == "de" ? category.De : category.En;
+        }
+
+        return lang == "de" ? "Sonstiges" : "Other";
     }
 }

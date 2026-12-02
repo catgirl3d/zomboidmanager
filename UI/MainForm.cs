@@ -545,7 +545,7 @@ public partial class MainForm : Form
                     break;
 
                 case "load_sandbox":
-                    HandleLoadSandbox();
+                    HandleLoadSandbox(message.Data);
                     break;
 
                 case "save_sandbox":

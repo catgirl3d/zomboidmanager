@@ -24,33 +24,66 @@ public partial class MainForm
         HandleGetSettings();
     }
 
-    private void HandleLoadSandbox()
+    private static string? ReadRequestId(JsonElement data)
     {
+        if (data.ValueKind == JsonValueKind.Object
+            && data.TryGetProperty("requestId", out JsonElement requestElement)
+            && requestElement.ValueKind == JsonValueKind.String)
+        {
+            return requestElement.GetString();
+        }
+
+        return null;
+    }
+
+    private void HandleLoadSandbox(JsonElement data)
+    {
+        string? requestId = ReadRequestId(data);
         try
         {
-            string? path = SandboxManager.ResolveSandboxPath(_config);
+            string? requestedPath = null;
+            if (data.ValueKind == JsonValueKind.Object
+                && data.TryGetProperty("path", out JsonElement pathElement)
+                && pathElement.ValueKind == JsonValueKind.String)
+            {
+                requestedPath = pathElement.GetString()?.Trim();
+            }
+
+            string? path = string.IsNullOrWhiteSpace(requestedPath)
+                ? SandboxManager.ResolveSandboxPath(_config)
+                : requestedPath;
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             {
                 SendToWeb("sandbox_loaded", new
                 {
                     success = false,
-                    message = Ui("config.sandboxNotFound")
+                    message = Ui("config.sandboxNotFound"),
+                    requestId,
+                    language = AppLocalizer.NormalizeLanguage(_config.UiLanguage)
                 });
                 return;
             }
 
             Dictionary<string, string> raw = SandboxManager.ReadSandbox(path);
-            List<IniEntry> entries = SandboxManager.ParseToEntries(raw);
+            List<IniEntry> entries = SandboxManager.ParseToEntries(raw, _config.UiLanguage);
             SendToWeb("sandbox_loaded", new
             {
                 success = true,
                 path,
-                entries
+                entries,
+                requestId,
+                language = AppLocalizer.NormalizeLanguage(_config.UiLanguage)
             });
         }
         catch (Exception ex)
         {
-            SendToWeb("sandbox_loaded", new { success = false, message = ex.Message });
+            SendToWeb("sandbox_loaded", new
+            {
+                success = false,
+                message = Ui("config.error", ex.Message),
+                requestId,
+                language = AppLocalizer.NormalizeLanguage(_config.UiLanguage)
+            });
         }
     }
 
@@ -104,12 +137,13 @@ public partial class MainForm
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                 {
                     Dictionary<string, string> raw = SandboxManager.ReadSandbox(dialog.FileName);
-                    List<IniEntry> entries = SandboxManager.ParseToEntries(raw);
+                    List<IniEntry> entries = SandboxManager.ParseToEntries(raw, _config.UiLanguage);
                     SendToWeb("sandbox_loaded", new
                     {
                         success = true,
                         path = dialog.FileName,
-                        entries
+                        entries,
+                        language = AppLocalizer.NormalizeLanguage(_config.UiLanguage)
                     });
                 }
             }
@@ -355,15 +389,32 @@ public partial class MainForm
 
     private void HandleLoadIniFile(JsonElement data)
     {
+        string? requestId = ReadRequestId(data);
         try
         {
             string? path = data.GetProperty("path").GetString();
             if (string.IsNullOrWhiteSpace(path))
+            {
+                SendToWeb("ini_loaded", new
+                {
+                    success = false,
+                    message = Ui("config.noIniLoaded"),
+                    requestId,
+                    language = AppLocalizer.NormalizeLanguage(_config.UiLanguage)
+                });
                 return;
+            }
 
             Dictionary<string, string> raw = IniManager.ReadIni(path);
-            List<IniEntry> entries = IniManager.ParseToEntries(raw);
-            SendToWeb("ini_loaded", new { path, entries });
+            List<IniEntry> entries = IniManager.ParseToEntries(raw, _config.UiLanguage);
+            SendToWeb("ini_loaded", new
+            {
+                success = true,
+                path,
+                entries,
+                requestId,
+                language = AppLocalizer.NormalizeLanguage(_config.UiLanguage)
+            });
 
             _config.LastIniFilePath = path;
             ConfigManager.Save(_config);
@@ -428,7 +479,7 @@ public partial class MainForm
             try
             {
                 Dictionary<string, string> rawIni = IniManager.ReadIni(iniPath);
-                SendToWeb("ini_loaded", new { path = iniPath, entries = IniManager.ParseToEntries(rawIni) });
+                SendToWeb("ini_loaded", new { path = iniPath, entries = IniManager.ParseToEntries(rawIni, _config.UiLanguage), language = AppLocalizer.NormalizeLanguage(_config.UiLanguage) });
             }
             catch (Exception ex)
             {
@@ -442,7 +493,8 @@ public partial class MainForm
                 {
                     success = true,
                     path = sandboxPath,
-                    entries = SandboxManager.ParseToEntries(rawSandbox)
+                    entries = SandboxManager.ParseToEntries(rawSandbox, _config.UiLanguage),
+                    language = AppLocalizer.NormalizeLanguage(_config.UiLanguage)
                 });
             }
             catch (Exception ex)
