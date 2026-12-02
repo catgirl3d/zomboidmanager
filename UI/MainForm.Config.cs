@@ -122,7 +122,7 @@ public partial class MainForm
                 using var dialog = new OpenFileDialog
                 {
                     Title = Ui("dialog.sandboxVars"),
-                    Filter = "Lua (*.lua)|*.lua|All files (*.*)|*.*",
+                    Filter = $"{Ui("dialog.luaFiles")} (*.lua)|*.lua|{Ui("dialog.allFiles")} (*.*)|*.*",
                     CheckFileExists = true,
                     Multiselect = false
                 };
@@ -166,7 +166,7 @@ public partial class MainForm
                 using var dialog = new OpenFileDialog
                 {
                     Title = Ui("dialog.serverIni"),
-                    Filter = "INI-Dateien (*.ini)|*.ini|Alle Dateien (*.*)|*.*",
+                    Filter = $"{Ui("dialog.iniFiles")} (*.ini)|*.ini|{Ui("dialog.allFiles")} (*.*)|*.*",
                     CheckFileExists = true,
                     Multiselect = false
                 };
@@ -301,7 +301,7 @@ public partial class MainForm
                 using var dialog = new OpenFileDialog
                 {
                     Title = Ui("dialog.startBat"),
-                    Filter = "Batch files (*.bat)|*.bat|All files (*.*)|*.*",
+                    Filter = $"{Ui("dialog.batFiles")} (*.bat)|*.bat|{Ui("dialog.allFiles")} (*.*)|*.*",
                     CheckFileExists = true,
                     Multiselect = false
                 };

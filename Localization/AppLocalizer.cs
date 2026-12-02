@@ -123,6 +123,11 @@ public static class AppLocalizer
             ["dialog.zomboidData"] = "Select Zomboid data folder (folder with 'Server' subfolder, e.g. …\\Zomboid)",
             ["dialog.logFile"] = "Open log file",
             ["dialog.startBat"] = "Select server startup .bat file",
+            ["dialog.luaFiles"] = "Lua files",
+            ["dialog.iniFiles"] = "INI files",
+            ["dialog.batFiles"] = "Batch files",
+            ["dialog.logFiles"] = "Log files",
+            ["dialog.allFiles"] = "All files",
 
             // Backup
             ["backup.cancelRequested"] = "Backup cancel requested.",
@@ -348,6 +353,11 @@ public static class AppLocalizer
                 "Zomboid Daten-Ordner auswählen (Ordner mit 'Server' Unterordner, z. B. …\\Zomboid)",
             ["dialog.logFile"] = "Log-Datei öffnen",
             ["dialog.startBat"] = "Server-Start-.bat auswählen",
+            ["dialog.luaFiles"] = "Lua-Dateien",
+            ["dialog.iniFiles"] = "INI-Dateien",
+            ["dialog.batFiles"] = "Batch-Dateien",
+            ["dialog.logFiles"] = "Log-Dateien",
+            ["dialog.allFiles"] = "Alle Dateien",
 
             ["backup.cancelRequested"] = "Backup-Abbruch angefordert.",
             ["backup.scheduleSaved"] = "Backup-Plan gespeichert.",

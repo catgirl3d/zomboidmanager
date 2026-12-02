@@ -220,7 +220,7 @@ public partial class MainForm
                 using var dialog = new OpenFileDialog
                 {
                     Title = Ui("dialog.logFile"),
-                    Filter = "Log files (*.txt;*.log)|*.txt;*.log|All files (*.*)|*.*",
+                    Filter = $"{Ui("dialog.logFiles")} (*.txt;*.log)|*.txt;*.log|{Ui("dialog.allFiles")} (*.*)|*.*",
                     CheckFileExists = true,
                     Multiselect = false
                 };
