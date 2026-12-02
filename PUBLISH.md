@@ -1,14 +1,96 @@
 # Zomboid Manager – Publish & Auto-Update
 
-No installer. **Distribute the EXE only** (UI is embedded; settings live in AppData).
+No installer. **Distribute the EXE only** — the UI is embedded and settings live in AppData.
 
-Repo: https://github.com/Vuscoo/zomboidmanager  
-Settings: `%LocalAppData%\ZomboidManager\config.json`  
-UI-Cache: `%LocalAppData%\ZomboidManager\ui\`
+- Repo: https://github.com/Vuscoo/zomboidmanager
+- Settings: `%LocalAppData%\ZomboidManager\config.json`
+- UI cache: `%LocalAppData%\ZomboidManager\ui\`
 
----
+## Release via GitHub Actions (recommended)
 
-## Release bauen
+Releases are built and published by the **Publish Windows release** workflow. It releases the exact commit it runs on, so prepare the version and changelog first, commit, then dispatch it.
+
+### 1. Prepare
+
+1. Bump all three version fields in `ZomboidManager.csproj`:
+
+   ```xml
+   <Version>1.2.0</Version>
+   <FileVersion>1.2.0.0</FileVersion>
+   <InformationalVersion>1.2.0</InformationalVersion>
+   ```
+
+   Use a stable `major.minor.patch` version. The in-app updater compares the assembly version (from `<Version>`).
+
+2. Add a section for the new version to `CHANGELOG.md`:
+
+   ```markdown
+   ## v1.2.0
+
+   ### New
+   - ...
+   ```
+
+   The workflow uses exactly this section as the GitHub release notes. A heading suffix is allowed (`## v1.0.9 — Big Update`), but the section must not be empty.
+
+3. Commit and push to `main`.
+
+### 2. Run the workflow
+
+GitHub → **Actions** → **Publish Windows release** → **Run workflow** → branch `main`.
+
+The workflow:
+
+- verifies that `Version`, `FileVersion` and `InformationalVersion` agree
+- extracts the `## vX.Y.Z` changelog section
+- runs the C# test suite
+- publishes the self-contained `win-x64` single-file EXE
+- creates tag `vX.Y.Z` and a GitHub release with `ZomboidManager.exe`
+- marks the release as latest
+
+Re-running the workflow for the same version deletes and recreates that release and tag.
+
+> The workflow publishes to the repository it runs in. The in-app updater checks `Vuscoo/zomboidmanager`, so production releases must run there (or in the upstream repo after merging). A release created in a fork is not offered by the in-app updater.
+
+### 3. Verify
+
+1. The workflow run is green.
+2. The GitHub release has tag `vX.Y.Z`, asset `ZomboidManager.exe`, and is marked **Latest**.
+3. Download the EXE and open **Properties → Details**: File version is `X.Y.Z.0`; product version starts with `X.Y.Z` (the SDK appends `+<commit>`).
+4. From a previous version, open **Help → Update** (or relaunch and accept the startup prompt). The update must install and the app must report the new version.
+
+Signing is not part of the workflow; the published EXE is unsigned.
+
+### 4. If something is wrong
+
+Fix forward: bump the patch version, add the changelog section, commit, and run the workflow again.
+
+The updater only accepts versions greater than the current one (`Updates/AppUpdater.cs`), so:
+
+- re-releasing the same version will not reach clients that already installed it
+- a higher version is the only real rollback for users
+
+To stop offering a bad release:
+
+```powershell
+gh release delete vX.Y.Z --yes --cleanup-tag --repo Vuscoo/zomboidmanager
+```
+
+This removes the release and its tag, so the updater no longer sees it. Clients that already updated stay on that version. Deleting a release and tag is destructive: confirm the exact version and repository before running the command.
+
+If the tag still exists after cleanup:
+
+```powershell
+git push origin ":refs/tags/vX.Y.Z"
+```
+
+Do this only after confirming the tag is not needed.
+
+## Manual release (fallback)
+
+Use the same version bump and `CHANGELOG.md` section as above, then build and upload the EXE locally.
+
+### Build
 
 ```powershell
 dotnet publish ZomboidManager.csproj -c Release -o "dist\ZomboidManager"
@@ -17,31 +99,27 @@ dotnet publish ZomboidManager.csproj -c Release -o "dist\ZomboidManager"
 Optional EXE-only zip:
 
 ```powershell
-Compress-Archive -Path "dist\ZomboidManager\ZomboidManager.exe" -DestinationPath "dist\ZomboidManager-1.1.0.zip" -Force
+Compress-Archive -Path "dist\ZomboidManager\ZomboidManager.exe" -DestinationPath "dist\ZomboidManager-X.Y.Z.zip" -Force
 ```
 
-Ergebnis: eine self-contained `ZomboidManager.exe`. Die reicht zum Verteilen und für Auto-Updates.
+Result: one self-contained `ZomboidManager.exe`. That file is enough for distribution and auto-updates.
 
----
+### Create the GitHub release by hand
 
-## Auf GitHub hochladen
-
-1. Version in `ZomboidManager.csproj` setzen (`<Version>1.1.0</Version>`).
-2. Publish wie oben.
-3. GitHub → **Releases** → **Draft a new release**
-   - Tag: `v1.1.0` (muss zur Version passen)
-   - Als Asset **`ZomboidManager.exe`** anhängen (nicht den ganzen Ordner)
+1. GitHub → **Releases** → **Draft a new release**
+   - Tag: `vX.Y.Z` (must match the version)
+   - Asset: **`ZomboidManager.exe`** (not the whole folder)
    - Publish
 
-Oder:
+Or:
 
 ```powershell
-gh release create v1.1.0 "dist\ZomboidManager\ZomboidManager.exe" --title "Zomboid Manager 1.1.0" --notes-file CHANGELOG.md --repo Vuscoo/zomboidmanager
+gh release create vX.Y.Z "dist\ZomboidManager\ZomboidManager.exe" --title "Zomboid Manager vX.Y.Z" --notes-file CHANGELOG.md --repo Vuscoo/zomboidmanager
 ```
 
----
+## Users
 
-## Nutzer
+1. Download `ZomboidManager.exe` once and run it.
+2. After that, update from inside the app (**Help → Update**).
 
-1. Einmal `ZomboidManager.exe` holen und starten.  
-2. Später nur noch **Update** in der App.
+Auto-update reads the latest GitHub release and replaces the EXE in place. Settings under `%LocalAppData%\ZomboidManager\` are preserved.
