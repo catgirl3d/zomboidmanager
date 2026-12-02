@@ -320,7 +320,7 @@ public static class AppLocalizer
                 "Timeout beim Warten auf *** SERVER STARTED *** (20 Min.) — Server-Start möglicherweise fehlgeschlagen.",
             ["server.startedMarkerWatchFailed"] = "Server-Start-Überwachung fehlgeschlagen: {0}",
             ["server.processExited"] = "[Server-Prozess beendet]",
-            ["server.noRestartYet"] = "In dieser Session noch kein Restart",
+            ["server.noRestartYet"] = "Noch kein Neustart in dieser Sitzung",
 
             ["rcon.noResponse"] = "Keine Antwort vom Server.",
             ["rcon.connectionOk"] = "Verbindung erfolgreich",
@@ -334,7 +334,7 @@ public static class AppLocalizer
                 "Keine INI geladen. Bitte zuerst im Config-Tab eine server.ini laden.",
             ["config.iniSaved"] = "Konfiguration gespeichert!",
             ["config.error"] = "Fehler: {0}",
-            ["config.dialogError"] = "Fehler Dialog: {0}",
+            ["config.dialogError"] = "Dialogfehler: {0}",
             ["config.sandboxSaved"] = "SandboxVars gespeichert.",
             ["config.sandboxNotFound"] =
                 "SandboxVars.lua nicht gefunden. Zomboid-Datenpfad setzen und server.ini laden.",
@@ -463,7 +463,7 @@ public static class AppLocalizer
 
             ["discord.workshopReadFailed"] = "Workshop-IDs aus INI konnten nicht gelesen werden: {0}",
             ["discord.notifyFailed"] = "Discord-Benachrichtigung fehlgeschlagen: {0}",
-            ["discord.notifyError"] = "Discord-Benachrichtigung Fehler: {0}",
+            ["discord.notifyError"] = "Fehler bei der Discord-Benachrichtigung: {0}",
             ["discord.hourlyPosted"] = "Discord Stunden-Event gepostet ({0}:00).",
             ["discord.testMessage"] = "🔔 Zomboid Manager Test — Webhook funktioniert.",
 
@@ -472,12 +472,12 @@ public static class AppLocalizer
             ["logs.noLogLoaded"] = "Kein Log geladen.",
             ["logs.pathOutside"] = "Pfad liegt außerhalb der konfigurierten Log-Ordner.",
             ["logs.adminCommandsMissing"] = "admin_commands.json nicht gefunden.",
-            ["logs.adminCommandsInvalid"] = "admin_commands.json hat keine commands-Array.",
+            ["logs.adminCommandsInvalid"] = "admin_commands.json enthält kein Array namens commands.",
 
             ["stats.hardwareFailed"] = "Hardware-Statistik fehlgeschlagen: {0}",
 
             ["modMapping.notInList"] =
-                "⚠️ Mod-ID '{0}' ist Workshop {1} zugeordnet, aber nicht in der Mods=-Liste.",
+                "⚠️ Mod-ID '{0}' ist der Workshop-ID {1} zugeordnet, aber nicht in der Mods=-Liste.",
 
             ["process.batLaunched"] = "Server-.bat in separatem Konsolenfenster gestartet.",
             ["process.batFile"] = "Datei: {0}",
