@@ -136,6 +136,7 @@ public sealed class ModUpdateRestartFlow
                 waitForEmpty = _waitForEmpty,
                 maxWaitMinutes = _maxWaitMinutes,
                 countdownEndsAt = _countdownEndsAt?.ToString("o"),
+                phaseStartedAt = _phaseStartedAt?.ToString("o"),
                 emptyWaitDeadline = _emptyWaitDeadline?.ToString("o"),
                 updatedMods = _updatedMods.ToList()
             };

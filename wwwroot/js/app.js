@@ -409,10 +409,63 @@
     }
   }
 
+  function formatStatusRemaining(ms) {
+    const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${minutes}:${String(seconds).padStart(2, "0")}`;
+  }
+
+  function buildModUpdateRestartLabel(payload) {
+    if (!payload) {
+      return tr("modRestart.statusIdle");
+    }
+
+    const phase = String(payload.phase || "");
+    if (!phase || phase === "Idle") {
+      return tr("modRestart.statusIdle");
+    }
+
+    if (phase === "Countdown") {
+      const endsAt = Date.parse(payload.countdownEndsAt || "");
+      if (Number.isFinite(endsAt)) {
+        const remaining = endsAt - Date.now();
+        return remaining > 0
+          ? tr("modRestart.statusCountdown").replace("{time}", formatStatusRemaining(remaining))
+          : tr("modRestart.statusStartingSoon");
+      }
+      return payload.label || tr("modRestart.statusStartingSoon");
+    }
+
+    if (phase === "WaitingForEmpty") {
+      const startedAt = Date.parse(payload.phaseStartedAt || "");
+      if (Number.isFinite(startedAt)) {
+        const elapsedMinutes = Math.max(0, Math.floor((Date.now() - startedAt) / 60000));
+        return tr("modRestart.statusWaitingEmpty")
+          .replace("{elapsed}", String(elapsedMinutes))
+          .replace("{max}", String(payload.maxWaitMinutes ?? ""));
+      }
+      return tr("modRestart.statusWaitingEmptySimple");
+    }
+
+    if (phase === "ShuttingDown") return tr("modRestart.statusShuttingDown");
+    if (phase === "Starting") return tr("modRestart.statusStarting");
+    if (phase === "Cancelled") return tr("modRestart.statusCancelled");
+
+    if (phase === "Failed") {
+      const detail = String(payload.detail || "").trim();
+      return detail
+        ? tr("modRestart.statusFailedDetail").replace("{detail}", detail)
+        : tr("modRestart.statusFailed");
+    }
+
+    return payload.label || tr("modRestart.statusIdle");
+  }
+
   function applyModUpdateRestartStatus(payload) {
     const el = document.getElementById("mod-restart-status");
     if (!el) return;
-    el.textContent = payload?.label || tr("modRestart.statusIdle");
+    el.textContent = buildModUpdateRestartLabel(payload);
   }
 
   function applyModUpdateCheckResult(payload) {
