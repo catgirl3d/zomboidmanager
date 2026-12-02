@@ -157,6 +157,8 @@
     "config.reload": "🔄 Reload",
     "config.searchPlaceholder": "🔍 Search setting...",
     "config.noIni": "No INI file loaded.",
+    "config.loadInProgress": "Waiting for the configuration to load.",
+    "config.noEntries": "No configuration entries loaded.",
     "config.iniPlaceholder": "e.g. ...\\Zomboid\\Server\\servertest.ini",
 
     "profiles.title": "📂 Config Profiles",
@@ -657,6 +659,8 @@
     "config.reload": "🔄 Neu laden",
     "config.searchPlaceholder": "🔍 Einstellung suchen...",
     "config.noIni": "Keine INI-Datei geladen.",
+    "config.loadInProgress": "Warte, bis die Konfiguration geladen ist.",
+    "config.noEntries": "Keine Konfigurationseinträge geladen.",
     "config.iniPlaceholder": "z.B. ...\\Zomboid\\Server\\servertest.ini",
 
     "profiles.title": "📂 Config-Profile",

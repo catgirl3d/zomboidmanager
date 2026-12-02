@@ -961,6 +961,16 @@
           return;
         }
 
+        if (iniPendingLoad) {
+          showToast(tr("config.loadInProgress"), false);
+          return;
+        }
+
+        if (!currentIniEntries.length) {
+          showToast(tr("config.noEntries"), false);
+          return;
+        }
+
         const values = collectIniValues("config-categories-container");
         pendingIniSave = values;
         sendToCSharp("save_ini_file", { path: currentIniPath, values });
@@ -3558,6 +3568,615 @@
     }
   }
 
+  // C# -> WebView message handlers. Registered below; keep handlers side-effect compatible.
+  function handleCSharpServerStatus(message) {
+    applyServerStatus(message.payload);
+    return;
+  }
+
+  function handleCSharpSettingsData(message) {
+    applySettingsData(message.payload);
+    return;
+  }
+
+  function handleCSharpConfirmUpdate(message) {
+    const msg = (message.payload && message.payload.message) || tr("common.continuePrompt");
+    if (confirm(msg)) {
+      switchTab("server");
+      sendToCSharp("update_server_confirmed");
+    }
+    return;
+  }
+
+  function handleCSharpSteamcmdUpdateStatus(message) {
+    const active = Boolean(message.payload?.active);
+    const label = message.payload?.label || "";
+    setSteamCmdProgressModal(active, label);
+    return;
+  }
+
+  function handleCSharpToastSuccess(message) {
+    const text = (message.payload && message.payload.message) || "";
+    showToast(text, true);
+    return;
+  }
+
+  function handleCSharpModUpdateRestartStatus(message) {
+    applyModUpdateRestartStatus(message.payload || {});
+    return;
+  }
+
+  function handleCSharpModUpdateCheckResult(message) {
+    applyModUpdateCheckResult(message.payload || {});
+    return;
+  }
+
+  function handleCSharpModUpdateAutoRestartSaved(message) {
+    showToast(tr("modRestart.saved"), true);
+    return;
+  }
+
+  function handleCSharpManualModMappingsSaved(message) {
+    const warnings = Array.isArray(message.payload?.warnings) ? message.payload.warnings : [];
+    if (message.payload?.mappings) {
+      applyManualModMappings(message.payload.mappings);
+    }
+    const warnBox = document.getElementById("mod-list-mapping-warnings");
+    if (warnBox) {
+      warnBox.textContent = warnings.join(" ");
+      warnBox.style.color = warnings.length ? "var(--warning)" : "";
+    }
+    showToast(
+      warnings.length ? `${tr("modMapping.saved")} ${warnings[0]}` : tr("modMapping.saved"),
+      warnings.length === 0
+    );
+    return;
+  }
+
+  function handleCSharpSchedulerStatus(message) {
+    const active = typeof message.payload === "boolean"
+      ? message.payload
+      : Boolean(message.payload && message.payload.active);
+    applySchedulerButton(active);
+    return;
+  }
+
+  function handleCSharpRconResponse(message) {
+    const success = Boolean(message.payload && message.payload.success);
+    const response = (message.payload && message.payload.response) || "(empty response)";
+    appendConsoleLine(response, success ? "success" : "error");
+    return;
+  }
+
+  function handleCSharpAppInfo(message) {
+    const version = (message.payload && message.payload.version) || "";
+    const el = document.getElementById("app-version");
+    if (el && version) {
+      el.textContent = "Version " + version;
+    }
+    return;
+  }
+
+  function handleCSharpUpdateResult(message) {
+    const status = (message.payload && message.payload.status) || "";
+    const text = (message.payload && message.payload.text) || tr("appUpdate.noInfo");
+    const updateBtn = document.querySelector('button[onclick*="check_updates"]');
+
+    if (status === "checking" || status === "downloading" || status === "applying" || status === "busy") {
+      if (updateBtn) {
+        updateBtn.disabled = true;
+      }
+      showToast(text, true, status === "downloading" ? 1500 : 4000);
+      return;
+    }
+
+    if (updateBtn) {
+      updateBtn.disabled = false;
+    }
+
+    showToast(text, status !== "error", 4500);
+    return;
+  }
+
+  function handleCSharpLog(message) {
+    const text = typeof message.payload === "string"
+      ? message.payload
+      : (message.payload && message.payload.message) || JSON.stringify(message.payload);
+    prependLog(text);
+    return;
+  }
+
+  function handleCSharpIniFileSelected(message) {
+    const path = message.payload?.path || "";
+    if (!path) {
+      return;
+    }
+    setInputValue("ini-file-path", path);
+    currentIniPath = path;
+    currentIniEntries = [];
+    setConfigFileLabel(path);
+    iniRenderedLanguage = "";
+    const container = document.getElementById("config-categories-container");
+    if (container) {
+      container.innerHTML = "";
+    }
+    requestIniLoad(path, true);
+    return;
+  }
+
+  function handleCSharpServerFolderSelected(message) {
+    const path = message.payload?.path || "";
+    const startBat = message.payload?.startBat || "";
+    const notice = message.payload?.notice || "";
+    setInputValue("settings-server-path", path);
+    updateInfoBanners({
+      zomboidDataPath: document.getElementById("settings-zomboid-path")?.value || "",
+      rconHost: document.getElementById("settings-rcon-host")?.value || "",
+      rconPort: document.getElementById("settings-rcon-port")?.value || ""
+    });
+    if (startBat) {
+      setInputValue("settings-start-bat", startBat);
+    }
+    if (notice) {
+      showToast(notice, Boolean(startBat));
+    }
+    return;
+  }
+
+  function handleCSharpStartBatSelected(message) {
+    setInputValue("settings-start-bat", message.payload?.startBat || "");
+    if (message.payload?.serverPath) {
+      setInputValue("settings-server-path", message.payload.serverPath);
+    }
+    showToast(tr("settings.batSelected"), true);
+    return;
+  }
+
+  function handleCSharpZomboidFolderSelected(message) {
+    setInputValue("settings-zomboid-path", message.payload?.path || "");
+    return;
+  }
+
+  function handleCSharpSettingsSaved(message) {
+    const success = Boolean(message.payload && message.payload.success);
+    showToast(success ? tr("settings.saved") : tr("settings.saveFailed"), success);
+    return;
+  }
+
+  function handleCSharpRconTestResult(message) {
+    const result = document.getElementById("rcon-test-result");
+    if (!result) {
+      return;
+    }
+    const success = Boolean(message.payload && message.payload.success);
+    const text = (message.payload && message.payload.message) || "";
+    result.textContent = success
+      ? tr("settings.testOk")
+      : `${tr("settings.testFail")} ${text}`;
+    result.style.color = success ? "var(--success)" : "var(--error)";
+    return;
+  }
+
+  function handleCSharpFirstStart(message) {
+    const needsLanguage = Boolean(message.payload?.needsLanguage);
+    const needsSettings = Boolean(message.payload?.needsSettings);
+
+    if (needsLanguage) {
+      showLanguageModal(needsSettings);
+    } else if (needsSettings) {
+      switchTab("settings");
+      showToast(tr("settings.welcome"), true, 5000);
+    }
+    return;
+  }
+
+  function handleCSharpModListData(message) {
+    renderModList(message.payload);
+    return;
+  }
+
+  function handleCSharpLanguageSaved(message) {
+    const lang = message.payload?.language;
+    if (lang) {
+      applyUiLanguage(lang);
+    }
+    // Refresh dynamic labels that i18n must not overwrite.
+    updateInfoBanners({
+      zomboidDataPath: document.getElementById("settings-zomboid-path")?.value || "",
+      rconHost: document.getElementById("settings-rcon-host")?.value || "",
+      rconPort: document.getElementById("settings-rcon-port")?.value || ""
+    });
+    requestServerStatus({ includePlayers: currentTabName === "server" });
+    showToast(tr("settings.langSaved"), true);
+    return;
+  }
+
+  function handleCSharpServerConsole(message) {
+    const line = message.payload?.line || message.payload?.message || "";
+    if (line) {
+      appendServerConsoleLine(line);
+    }
+    return;
+  }
+
+  function handleCSharpServerActionResult(message) {
+    const success = Boolean(message.payload?.success);
+    const text = message.payload?.message || "";
+    if (text) {
+      showToast(text, success);
+      appendServerConsoleLine(text);
+    }
+    return;
+  }
+
+  function handleCSharpBackupProgress(message) {
+    setBackupProgressModal(
+      Boolean(message.payload?.active),
+      message.payload?.done || 0,
+      message.payload?.file || "",
+      message.payload?.total || 0,
+      message.payload?.percent
+    );
+    return;
+  }
+
+  function handleCSharpBackupResult(message) {
+    setBackupProgressModal(false, 0, "", 0, 0);
+    const cancelBtn = document.getElementById("backup-progress-cancel");
+    if (cancelBtn) {
+      cancelBtn.disabled = false;
+      cancelBtn.textContent = tr("backup.cancel");
+    }
+    const success = Boolean(message.payload?.success);
+    const cancelled = Boolean(message.payload?.cancelled);
+    const text = message.payload?.message
+      || (cancelled ? tr("backup.cancelled") : (success ? tr("backup.created") : tr("backup.failed")));
+    showToast(text, success);
+    return;
+  }
+
+  function handleCSharpBackupList(message) {
+    renderBackupList(message.payload);
+    return;
+  }
+
+  function handleCSharpBroadcastStatus(message) {
+    renderBroadcastSlots(message.payload);
+    return;
+  }
+
+  function handleCSharpBroadcastSendResult(message) {
+    const success = Boolean(message.payload?.success);
+    const text = message.payload?.message || (success ? tr("broadcast.sendNowOk") : tr("broadcast.sendNowFail"));
+    showToast(text, success);
+    return;
+  }
+
+  function handleCSharpBackupScheduleStatus(message) {
+    applyBackupSchedule(message.payload);
+    return;
+  }
+
+  function handleCSharpHardwareStats(message) {
+    applyHardwareStats(message.payload);
+    return;
+  }
+
+  function handleCSharpStatsHistory(message) {
+    applyStatsHistory(message.payload || {});
+    return;
+  }
+
+  function handleCSharpStatsSettingsSaved(message) {
+    showToast(tr("stats.saved"), true);
+    return;
+  }
+
+  function handleCSharpAdminCommandsData(message) {
+    applyAdminCommandsData(message.payload || {});
+    return;
+  }
+
+  function handleCSharpLogList(message) {
+    if (message.payload?.success === false) {
+      showToast(message.payload?.message || tr("logViewer.empty"), false);
+    }
+    renderLogFileList(message.payload || {});
+    return;
+  }
+
+  function handleCSharpLogAnalyzeProgress(message) {
+    setLogLoading(true, message.payload?.percent);
+    return;
+  }
+
+  function handleCSharpLogAnalyzeReady(message) {
+    applyLogAnalyzeReady(message.payload || {});
+    return;
+  }
+
+  function handleCSharpLogEntries(message) {
+    if (message.payload?.success === false) {
+      showToast(message.payload?.message || tr("logViewer.readFailed"), false);
+      renderLogTable({ rows: [], total: 0, offset: 0 });
+      return;
+    }
+    renderLogTable(message.payload?.page || {});
+    return;
+  }
+
+  function handleCSharpLogContext(message) {
+    renderLogContext(message.payload || {});
+    return;
+  }
+
+  function handleCSharpLogSystemInfo(message) {
+    renderLogSystemInfo(message.payload || {});
+    return;
+  }
+
+  function handleCSharpLogModInfo(message) {
+    renderLogModInfo(message.payload || {});
+    return;
+  }
+
+  function handleCSharpLogFileSelected(message) {
+    logAnalyzer.path = message.payload?.path || logAnalyzer.path;
+    return;
+  }
+
+  function handleCSharpLogContent(message) {
+    // Legacy tail view — analyzer uses analyze_log instead.
+    return;
+  }
+
+  function handleCSharpPlayerList(message) {
+    const players = message.payload?.players || [];
+    cachedPlayers = players;
+    renderPlayerRows("players-list", players, true);
+    renderPlayerRows("players-modal-list", players, false);
+    const raw = document.getElementById("players-modal-raw");
+    if (raw) {
+      raw.textContent = message.payload?.raw || message.payload?.message || "";
+    }
+    if (message.payload?.success === false && message.payload?.message) {
+      showToast(message.payload.message, false);
+    }
+    return;
+  }
+
+  function handleCSharpWhitelistData(message) {
+    renderWhitelist(message.payload || {});
+    return;
+  }
+
+  function handleCSharpPlayerActionResult(message) {
+    const result = document.getElementById("pm-result");
+    const success = Boolean(message.payload?.success);
+    const text = message.payload?.message || "";
+    if (result) {
+      result.textContent = text;
+      result.style.color = success ? "var(--success)" : "var(--error)";
+    }
+    showToast(text || (success ? tr("common.ok") : tr("common.failed")), success);
+    if (success && String(message.payload?.command || "").startsWith("adduser")) {
+      const pw = document.getElementById("wl-password");
+      if (pw) pw.value = "";
+    }
+    return;
+  }
+
+  function handleCSharpDiscordSettingsSaved(message) {
+    showToast(tr("discord.saved"), true);
+    return;
+  }
+
+  function handleCSharpDiscordTestResult(message) {
+    const el = document.getElementById("discord-result");
+    const success = Boolean(message.payload?.success);
+    const text = message.payload?.message || "";
+    if (el) {
+      el.textContent = text;
+      el.style.color = success ? "var(--success)" : "var(--error)";
+    }
+    showToast(text, success);
+    return;
+  }
+
+  function handleCSharpSandboxLoaded(message) {
+    const payload = message.payload || {};
+    const requestId = payload.requestId ? String(payload.requestId) : "";
+    let pending = null;
+    if (requestId) {
+      if (!sandboxPendingLoad || String(sandboxPendingLoad.requestId) !== requestId) {
+        return;
+      }
+      pending = sandboxPendingLoad;
+      sandboxPendingLoad = null;
+    } else {
+      sandboxPendingLoad = null;
+    }
+
+    if (!payload.success) {
+      showToast(payload.message || tr("sandbox.noFile"), false);
+      return;
+    }
+
+    const container = document.getElementById("sandbox-categories-container");
+    const dirty = Boolean(container?.querySelector(".config-field.modified"));
+    if (!loadPolicy.shouldApplyLoad({ requestId, pending, dirty })) {
+      return;
+    }
+
+    currentSandboxPath = payload.path || "";
+    const label = document.getElementById("sandbox-file-label");
+    if (label) {
+      label.textContent = currentSandboxPath;
+    }
+    renderIniForm(payload.entries || [], {
+      containerId: "sandbox-categories-container",
+      editorCardId: "",
+      searchId: "sandbox-search"
+    });
+    sandboxRenderedLanguage = payload.language || currentUiLanguage();
+    return;
+  }
+
+  function handleCSharpSandboxSaved(message) {
+    const success = Boolean(message.payload?.success);
+    const text = message.payload?.message || (success ? tr("common.saved") : tr("common.saveFailed"));
+    showToast(text, success);
+    if (success) {
+      clearSavedModifiedMarkers("sandbox-categories-container", pendingSandboxSave);
+      pendingSandboxSave = null;
+      reloadLocalizedConfigEntries();
+    } else {
+      pendingSandboxSave = null;
+    }
+    return;
+  }
+
+  function handleCSharpConfigProfiles(message) {
+    if (message.payload?.success === false) {
+      showToast(message.payload?.message || tr("profiles.empty"), false);
+    }
+    renderConfigProfiles(message.payload || {});
+    return;
+  }
+
+  function handleCSharpConfigProfileSaved(message) {
+    showToast(message.payload?.message || tr("profiles.saved"), Boolean(message.payload?.success));
+    return;
+  }
+
+  function handleCSharpConfigProfileRenamed(message) {
+    showToast(message.payload?.message || tr("profiles.renamed"), Boolean(message.payload?.success));
+    return;
+  }
+
+  function handleCSharpConfigProfileDeleted(message) {
+    showToast(message.payload?.message || tr("profiles.deleted"), Boolean(message.payload?.success));
+    return;
+  }
+
+  function handleCSharpConfigProfileLoaded(message) {
+    handleConfigProfileLoaded(message.payload || {});
+    return;
+  }
+
+  function handleCSharpIniLoaded(message) {
+    const payload = message.payload || {};
+    const requestId = payload.requestId ? String(payload.requestId) : "";
+    let pending = null;
+    if (requestId) {
+      if (!iniPendingLoad || String(iniPendingLoad.requestId) !== requestId) {
+        return;
+      }
+      pending = iniPendingLoad;
+      iniPendingLoad = null;
+    } else {
+      iniPendingLoad = null;
+    }
+
+    if (payload.success === false) {
+      showToast(payload.message || tr("config.error"), false);
+      return;
+    }
+
+    const container = document.getElementById("config-categories-container");
+    const dirty = Boolean(container?.querySelector(".config-field.modified"));
+    if (!loadPolicy.shouldApplyLoad({ requestId, pending, dirty })) {
+      return;
+    }
+
+    const path = payload.path || "";
+    const entries = payload.entries || [];
+    currentIniPath = path;
+    currentIniEntries = entries;
+    setInputValue("ini-file-path", path);
+    setConfigFileLabel(path);
+    if (container) {
+      container.innerHTML = "";
+    }
+    renderIniForm(entries);
+    iniRenderedLanguage = payload.language || currentUiLanguage();
+    return;
+  }
+
+  function handleCSharpIniSaved(message) {
+    const success = Boolean(message.payload && message.payload.success);
+    const text = (message.payload && message.payload.message) || (success ? tr("common.saved") : tr("common.saveFailed"));
+    showToast(text, success);
+    if (success) {
+      clearSavedModifiedMarkers("config-categories-container", pendingIniSave);
+      pendingIniSave = null;
+      reloadLocalizedConfigEntries();
+    } else {
+      pendingIniSave = null;
+    }
+  }
+
+  const messageHandlers = new Map([
+    ["server_status", handleCSharpServerStatus],
+    ["settings_data", handleCSharpSettingsData],
+    ["confirm_update", handleCSharpConfirmUpdate],
+    ["steamcmd_update_status", handleCSharpSteamcmdUpdateStatus],
+    ["toast_success", handleCSharpToastSuccess],
+    ["mod_update_restart_status", handleCSharpModUpdateRestartStatus],
+    ["mod_update_check_result", handleCSharpModUpdateCheckResult],
+    ["mod_update_auto_restart_saved", handleCSharpModUpdateAutoRestartSaved],
+    ["manual_mod_mappings_saved", handleCSharpManualModMappingsSaved],
+    ["scheduler_status", handleCSharpSchedulerStatus],
+    ["rcon_response", handleCSharpRconResponse],
+    ["app_info", handleCSharpAppInfo],
+    ["update_result", handleCSharpUpdateResult],
+    ["log", handleCSharpLog],
+    ["ini_file_selected", handleCSharpIniFileSelected],
+    ["server_folder_selected", handleCSharpServerFolderSelected],
+    ["start_bat_selected", handleCSharpStartBatSelected],
+    ["zomboid_folder_selected", handleCSharpZomboidFolderSelected],
+    ["settings_saved", handleCSharpSettingsSaved],
+    ["rcon_test_result", handleCSharpRconTestResult],
+    ["first_start", handleCSharpFirstStart],
+    ["mod_list_data", handleCSharpModListData],
+    ["language_saved", handleCSharpLanguageSaved],
+    ["server_console", handleCSharpServerConsole],
+    ["server_action_result", handleCSharpServerActionResult],
+    ["backup_progress", handleCSharpBackupProgress],
+    ["backup_result", handleCSharpBackupResult],
+    ["backup_list", handleCSharpBackupList],
+    ["broadcast_status", handleCSharpBroadcastStatus],
+    ["broadcast_send_result", handleCSharpBroadcastSendResult],
+    ["backup_schedule_status", handleCSharpBackupScheduleStatus],
+    ["hardware_stats", handleCSharpHardwareStats],
+    ["stats_history", handleCSharpStatsHistory],
+    ["stats_settings_saved", handleCSharpStatsSettingsSaved],
+    ["admin_commands_data", handleCSharpAdminCommandsData],
+    ["log_list", handleCSharpLogList],
+    ["log_analyze_progress", handleCSharpLogAnalyzeProgress],
+    ["log_analyze_ready", handleCSharpLogAnalyzeReady],
+    ["log_entries", handleCSharpLogEntries],
+    ["log_context", handleCSharpLogContext],
+    ["log_system_info", handleCSharpLogSystemInfo],
+    ["log_mod_info", handleCSharpLogModInfo],
+    ["log_file_selected", handleCSharpLogFileSelected],
+    ["log_content", handleCSharpLogContent],
+    ["player_list", handleCSharpPlayerList],
+    ["whitelist_data", handleCSharpWhitelistData],
+    ["player_action_result", handleCSharpPlayerActionResult],
+    ["discord_settings_saved", handleCSharpDiscordSettingsSaved],
+    ["discord_test_result", handleCSharpDiscordTestResult],
+    ["sandbox_loaded", handleCSharpSandboxLoaded],
+    ["sandbox_saved", handleCSharpSandboxSaved],
+    ["config_profiles", handleCSharpConfigProfiles],
+    ["config_profile_saved", handleCSharpConfigProfileSaved],
+    ["config_profile_renamed", handleCSharpConfigProfileRenamed],
+    ["config_profile_deleted", handleCSharpConfigProfileDeleted],
+    ["config_profile_loaded", handleCSharpConfigProfileLoaded],
+    ["ini_loaded", handleCSharpIniLoaded],
+    ["ini_saved", handleCSharpIniSaved],
+  ]);
+
   window.handleCSharpMessage = function handleCSharpMessage(message) {
     console.log(message);
 
@@ -3565,539 +4184,9 @@
       return;
     }
 
-    if (message.type === "server_status") {
-      applyServerStatus(message.payload);
-      return;
-    }
-
-    if (message.type === "settings_data") {
-      applySettingsData(message.payload);
-      return;
-    }
-
-    if (message.type === "confirm_update") {
-      const msg = (message.payload && message.payload.message) || tr("common.continuePrompt");
-      if (confirm(msg)) {
-        switchTab("server");
-        sendToCSharp("update_server_confirmed");
-      }
-      return;
-    }
-
-    if (message.type === "steamcmd_update_status") {
-      const active = Boolean(message.payload?.active);
-      const label = message.payload?.label || "";
-      setSteamCmdProgressModal(active, label);
-      return;
-    }
-
-    if (message.type === "toast_success") {
-      const text = (message.payload && message.payload.message) || "";
-      showToast(text, true);
-      return;
-    }
-
-    if (message.type === "mod_update_restart_status") {
-      applyModUpdateRestartStatus(message.payload || {});
-      return;
-    }
-
-    if (message.type === "mod_update_check_result") {
-      applyModUpdateCheckResult(message.payload || {});
-      return;
-    }
-
-    if (message.type === "mod_update_auto_restart_saved") {
-      showToast(tr("modRestart.saved"), true);
-      return;
-    }
-
-    if (message.type === "manual_mod_mappings_saved") {
-      const warnings = Array.isArray(message.payload?.warnings) ? message.payload.warnings : [];
-      if (message.payload?.mappings) {
-        applyManualModMappings(message.payload.mappings);
-      }
-      const warnBox = document.getElementById("mod-list-mapping-warnings");
-      if (warnBox) {
-        warnBox.textContent = warnings.join(" ");
-        warnBox.style.color = warnings.length ? "var(--warning)" : "";
-      }
-      showToast(
-        warnings.length ? `${tr("modMapping.saved")} ${warnings[0]}` : tr("modMapping.saved"),
-        warnings.length === 0
-      );
-      return;
-    }
-
-    if (message.type === "scheduler_status") {
-      const active = typeof message.payload === "boolean"
-        ? message.payload
-        : Boolean(message.payload && message.payload.active);
-      applySchedulerButton(active);
-      return;
-    }
-
-    if (message.type === "rcon_response") {
-      const success = Boolean(message.payload && message.payload.success);
-      const response = (message.payload && message.payload.response) || "(empty response)";
-      appendConsoleLine(response, success ? "success" : "error");
-      return;
-    }
-
-    if (message.type === "app_info") {
-      const version = (message.payload && message.payload.version) || "";
-      const el = document.getElementById("app-version");
-      if (el && version) {
-        el.textContent = "Version " + version;
-      }
-      return;
-    }
-
-    if (message.type === "update_result") {
-      const status = (message.payload && message.payload.status) || "";
-      const text = (message.payload && message.payload.text) || tr("appUpdate.noInfo");
-      const updateBtn = document.querySelector('button[onclick*="check_updates"]');
-
-      if (status === "checking" || status === "downloading" || status === "applying" || status === "busy") {
-        if (updateBtn) {
-          updateBtn.disabled = true;
-        }
-        showToast(text, true, status === "downloading" ? 1500 : 4000);
-        return;
-      }
-
-      if (updateBtn) {
-        updateBtn.disabled = false;
-      }
-
-      showToast(text, status !== "error", 4500);
-      return;
-    }
-
-    if (message.type === "log") {
-      const text = typeof message.payload === "string"
-        ? message.payload
-        : (message.payload && message.payload.message) || JSON.stringify(message.payload);
-      prependLog(text);
-      return;
-    }
-
-    if (message.type === "ini_file_selected") {
-      const path = message.payload?.path || "";
-      setInputValue("ini-file-path", path);
-      currentIniPath = path;
-      setConfigFileLabel(path);
-      return;
-    }
-
-    if (message.type === "server_folder_selected") {
-      const path = message.payload?.path || "";
-      const startBat = message.payload?.startBat || "";
-      const notice = message.payload?.notice || "";
-      setInputValue("settings-server-path", path);
-      updateInfoBanners({
-        zomboidDataPath: document.getElementById("settings-zomboid-path")?.value || "",
-        rconHost: document.getElementById("settings-rcon-host")?.value || "",
-        rconPort: document.getElementById("settings-rcon-port")?.value || ""
-      });
-      if (startBat) {
-        setInputValue("settings-start-bat", startBat);
-      }
-      if (notice) {
-        showToast(notice, Boolean(startBat));
-      }
-      return;
-    }
-
-    if (message.type === "start_bat_selected") {
-      setInputValue("settings-start-bat", message.payload?.startBat || "");
-      if (message.payload?.serverPath) {
-        setInputValue("settings-server-path", message.payload.serverPath);
-      }
-      showToast(tr("settings.batSelected"), true);
-      return;
-    }
-
-    if (message.type === "zomboid_folder_selected") {
-      setInputValue("settings-zomboid-path", message.payload?.path || "");
-      return;
-    }
-
-    if (message.type === "settings_saved") {
-      const success = Boolean(message.payload && message.payload.success);
-      showToast(success ? tr("settings.saved") : tr("settings.saveFailed"), success);
-      return;
-    }
-
-    if (message.type === "rcon_test_result") {
-      const result = document.getElementById("rcon-test-result");
-      if (!result) {
-        return;
-      }
-      const success = Boolean(message.payload && message.payload.success);
-      const text = (message.payload && message.payload.message) || "";
-      result.textContent = success
-        ? tr("settings.testOk")
-        : `${tr("settings.testFail")} ${text}`;
-      result.style.color = success ? "var(--success)" : "var(--error)";
-      return;
-    }
-
-    if (message.type === "first_start") {
-      const needsLanguage = Boolean(message.payload?.needsLanguage);
-      const needsSettings = Boolean(message.payload?.needsSettings);
-
-      if (needsLanguage) {
-        showLanguageModal(needsSettings);
-      } else if (needsSettings) {
-        switchTab("settings");
-        showToast(tr("settings.welcome"), true, 5000);
-      }
-      return;
-    }
-
-    if (message.type === "mod_list_data") {
-      renderModList(message.payload);
-      return;
-    }
-
-    if (message.type === "language_saved") {
-      const lang = message.payload?.language;
-      if (lang) {
-        applyUiLanguage(lang);
-      }
-      // Refresh dynamic labels that i18n must not overwrite.
-      updateInfoBanners({
-        zomboidDataPath: document.getElementById("settings-zomboid-path")?.value || "",
-        rconHost: document.getElementById("settings-rcon-host")?.value || "",
-        rconPort: document.getElementById("settings-rcon-port")?.value || ""
-      });
-      requestServerStatus({ includePlayers: currentTabName === "server" });
-      showToast(tr("settings.langSaved"), true);
-      return;
-    }
-
-    if (message.type === "server_console") {
-      const line = message.payload?.line || message.payload?.message || "";
-      if (line) {
-        appendServerConsoleLine(line);
-      }
-      return;
-    }
-
-    if (message.type === "server_action_result") {
-      const success = Boolean(message.payload?.success);
-      const text = message.payload?.message || "";
-      if (text) {
-        showToast(text, success);
-        appendServerConsoleLine(text);
-      }
-      return;
-    }
-
-    if (message.type === "backup_progress") {
-      setBackupProgressModal(
-        Boolean(message.payload?.active),
-        message.payload?.done || 0,
-        message.payload?.file || "",
-        message.payload?.total || 0,
-        message.payload?.percent
-      );
-      return;
-    }
-
-    if (message.type === "backup_result") {
-      setBackupProgressModal(false, 0, "", 0, 0);
-      const cancelBtn = document.getElementById("backup-progress-cancel");
-      if (cancelBtn) {
-        cancelBtn.disabled = false;
-        cancelBtn.textContent = tr("backup.cancel");
-      }
-      const success = Boolean(message.payload?.success);
-      const cancelled = Boolean(message.payload?.cancelled);
-      const text = message.payload?.message
-        || (cancelled ? tr("backup.cancelled") : (success ? tr("backup.created") : tr("backup.failed")));
-      showToast(text, success);
-      return;
-    }
-
-    if (message.type === "backup_list") {
-      renderBackupList(message.payload);
-      return;
-    }
-
-    if (message.type === "broadcast_status") {
-      renderBroadcastSlots(message.payload);
-      return;
-    }
-
-    if (message.type === "broadcast_send_result") {
-      const success = Boolean(message.payload?.success);
-      const text = message.payload?.message || (success ? tr("broadcast.sendNowOk") : tr("broadcast.sendNowFail"));
-      showToast(text, success);
-      return;
-    }
-
-    if (message.type === "backup_schedule_status") {
-      applyBackupSchedule(message.payload);
-      return;
-    }
-
-    if (message.type === "hardware_stats") {
-      applyHardwareStats(message.payload);
-      return;
-    }
-
-    if (message.type === "stats_history") {
-      applyStatsHistory(message.payload || {});
-      return;
-    }
-
-    if (message.type === "stats_settings_saved") {
-      showToast(tr("stats.saved"), true);
-      return;
-    }
-
-    if (message.type === "admin_commands_data") {
-      applyAdminCommandsData(message.payload || {});
-      return;
-    }
-
-    if (message.type === "log_list") {
-      if (message.payload?.success === false) {
-        showToast(message.payload?.message || tr("logViewer.empty"), false);
-      }
-      renderLogFileList(message.payload || {});
-      return;
-    }
-
-    if (message.type === "log_analyze_progress") {
-      setLogLoading(true, message.payload?.percent);
-      return;
-    }
-
-    if (message.type === "log_analyze_ready") {
-      applyLogAnalyzeReady(message.payload || {});
-      return;
-    }
-
-    if (message.type === "log_entries") {
-      if (message.payload?.success === false) {
-        showToast(message.payload?.message || tr("logViewer.readFailed"), false);
-        renderLogTable({ rows: [], total: 0, offset: 0 });
-        return;
-      }
-      renderLogTable(message.payload?.page || {});
-      return;
-    }
-
-    if (message.type === "log_context") {
-      renderLogContext(message.payload || {});
-      return;
-    }
-
-    if (message.type === "log_system_info") {
-      renderLogSystemInfo(message.payload || {});
-      return;
-    }
-
-    if (message.type === "log_mod_info") {
-      renderLogModInfo(message.payload || {});
-      return;
-    }
-
-    if (message.type === "log_file_selected") {
-      logAnalyzer.path = message.payload?.path || logAnalyzer.path;
-      return;
-    }
-
-    if (message.type === "log_content") {
-      // Legacy tail view — analyzer uses analyze_log instead.
-      return;
-    }
-
-    if (message.type === "player_list") {
-      const players = message.payload?.players || [];
-      cachedPlayers = players;
-      renderPlayerRows("players-list", players, true);
-      renderPlayerRows("players-modal-list", players, false);
-      const raw = document.getElementById("players-modal-raw");
-      if (raw) {
-        raw.textContent = message.payload?.raw || message.payload?.message || "";
-      }
-      if (message.payload?.success === false && message.payload?.message) {
-        showToast(message.payload.message, false);
-      }
-      return;
-    }
-
-    if (message.type === "whitelist_data") {
-      renderWhitelist(message.payload || {});
-      return;
-    }
-
-    if (message.type === "player_action_result") {
-      const result = document.getElementById("pm-result");
-      const success = Boolean(message.payload?.success);
-      const text = message.payload?.message || "";
-      if (result) {
-        result.textContent = text;
-        result.style.color = success ? "var(--success)" : "var(--error)";
-      }
-      showToast(text || (success ? tr("common.ok") : tr("common.failed")), success);
-      if (success && String(message.payload?.command || "").startsWith("adduser")) {
-        const pw = document.getElementById("wl-password");
-        if (pw) pw.value = "";
-      }
-      return;
-    }
-
-    if (message.type === "discord_settings_saved") {
-      showToast(tr("discord.saved"), true);
-      return;
-    }
-
-    if (message.type === "discord_test_result") {
-      const el = document.getElementById("discord-result");
-      const success = Boolean(message.payload?.success);
-      const text = message.payload?.message || "";
-      if (el) {
-        el.textContent = text;
-        el.style.color = success ? "var(--success)" : "var(--error)";
-      }
-      showToast(text, success);
-      return;
-    }
-
-    if (message.type === "sandbox_loaded") {
-      const payload = message.payload || {};
-      const requestId = payload.requestId ? String(payload.requestId) : "";
-      let pending = null;
-      if (requestId) {
-        if (!sandboxPendingLoad || String(sandboxPendingLoad.requestId) !== requestId) {
-          return;
-        }
-        pending = sandboxPendingLoad;
-        sandboxPendingLoad = null;
-      } else {
-        sandboxPendingLoad = null;
-      }
-
-      if (!payload.success) {
-        showToast(payload.message || tr("sandbox.noFile"), false);
-        return;
-      }
-
-      const container = document.getElementById("sandbox-categories-container");
-      if (pending?.auto && container?.querySelector(".config-field.modified")) {
-        return;
-      }
-
-      currentSandboxPath = payload.path || "";
-      const label = document.getElementById("sandbox-file-label");
-      if (label) {
-        label.textContent = currentSandboxPath;
-      }
-      renderIniForm(payload.entries || [], {
-        containerId: "sandbox-categories-container",
-        editorCardId: "",
-        searchId: "sandbox-search"
-      });
-      sandboxRenderedLanguage = payload.language || currentUiLanguage();
-      return;
-    }
-
-    if (message.type === "sandbox_saved") {
-      const success = Boolean(message.payload?.success);
-      const text = message.payload?.message || (success ? tr("common.saved") : tr("common.saveFailed"));
-      showToast(text, success);
-      if (success) {
-        clearSavedModifiedMarkers("sandbox-categories-container", pendingSandboxSave);
-        pendingSandboxSave = null;
-        reloadLocalizedConfigEntries();
-      } else {
-        pendingSandboxSave = null;
-      }
-      return;
-    }
-
-    if (message.type === "config_profiles") {
-      if (message.payload?.success === false) {
-        showToast(message.payload?.message || tr("profiles.empty"), false);
-      }
-      renderConfigProfiles(message.payload || {});
-      return;
-    }
-
-    if (message.type === "config_profile_saved") {
-      showToast(message.payload?.message || tr("profiles.saved"), Boolean(message.payload?.success));
-      return;
-    }
-
-    if (message.type === "config_profile_renamed") {
-      showToast(message.payload?.message || tr("profiles.renamed"), Boolean(message.payload?.success));
-      return;
-    }
-
-    if (message.type === "config_profile_deleted") {
-      showToast(message.payload?.message || tr("profiles.deleted"), Boolean(message.payload?.success));
-      return;
-    }
-
-    if (message.type === "config_profile_loaded") {
-      handleConfigProfileLoaded(message.payload || {});
-      return;
-    }
-
-    if (message.type === "ini_loaded") {
-      const payload = message.payload || {};
-      const requestId = payload.requestId ? String(payload.requestId) : "";
-      let pending = null;
-      if (requestId) {
-        if (!iniPendingLoad || String(iniPendingLoad.requestId) !== requestId) {
-          return;
-        }
-        pending = iniPendingLoad;
-        iniPendingLoad = null;
-      } else {
-        iniPendingLoad = null;
-      }
-
-      if (payload.success === false) {
-        showToast(payload.message || tr("config.error"), false);
-        return;
-      }
-
-      const container = document.getElementById("config-categories-container");
-      if (pending?.auto && container?.querySelector(".config-field.modified")) {
-        return;
-      }
-
-      const path = payload.path || "";
-      const entries = payload.entries || [];
-      currentIniPath = path;
-      currentIniEntries = entries;
-      setInputValue("ini-file-path", path);
-      setConfigFileLabel(path);
-      if (container) {
-        container.innerHTML = "";
-      }
-      renderIniForm(entries);
-      iniRenderedLanguage = payload.language || currentUiLanguage();
-      return;
-    }
-
-    if (message.type === "ini_saved") {
-      const success = Boolean(message.payload && message.payload.success);
-      const text = (message.payload && message.payload.message) || (success ? tr("common.saved") : tr("common.saveFailed"));
-      showToast(text, success);
-      if (success) {
-        clearSavedModifiedMarkers("config-categories-container", pendingIniSave);
-        pendingIniSave = null;
-        reloadLocalizedConfigEntries();
-      } else {
-        pendingIniSave = null;
-      }
+    const handler = messageHandlers.get(message.type);
+    if (handler) {
+      handler(message);
     }
   };
 
