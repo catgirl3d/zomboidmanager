@@ -1,4 +1,9 @@
 (() => {
+  const loadPolicy = window.ZMConfigLoadPolicy;
+  if (!loadPolicy) {
+    throw new Error("config-load-policy.js must be loaded before app.js");
+  }
+
   let statusIntervalId = null;
   let statsPollId = null;
   let statsRange = "24h";
@@ -68,24 +73,28 @@
   function reloadLocalizedConfigEntries() {
     const language = currentUiLanguage();
     const iniContainer = document.getElementById("config-categories-container");
-    const iniHasFields = Boolean(iniContainer?.querySelector(".config-field"));
-    const iniNeedsReload = (iniHasFields && iniRenderedLanguage !== language)
-      || (iniPendingLoad?.language && iniPendingLoad.language !== language);
     if (currentIniPath
         && iniContainer
-        && !iniContainer.querySelector(".config-field.modified")
-        && iniNeedsReload) {
+        && loadPolicy.needsReload({
+          renderedLanguage: iniRenderedLanguage,
+          pendingLanguage: iniPendingLoad?.language || "",
+          hasFields: Boolean(iniContainer.querySelector(".config-field")),
+          language,
+          dirty: Boolean(iniContainer.querySelector(".config-field.modified"))
+        })) {
       requestIniLoad(currentIniPath, true);
     }
 
     const sandboxContainer = document.getElementById("sandbox-categories-container");
-    const sandboxHasFields = Boolean(sandboxContainer?.querySelector(".config-field"));
-    const sandboxNeedsReload = (sandboxHasFields && sandboxRenderedLanguage !== language)
-      || (sandboxPendingLoad?.language && sandboxPendingLoad.language !== language);
     if (currentSandboxPath
         && sandboxContainer
-        && !sandboxContainer.querySelector(".config-field.modified")
-        && sandboxNeedsReload) {
+        && loadPolicy.needsReload({
+          renderedLanguage: sandboxRenderedLanguage,
+          pendingLanguage: sandboxPendingLoad?.language || "",
+          hasFields: Boolean(sandboxContainer.querySelector(".config-field")),
+          language,
+          dirty: Boolean(sandboxContainer.querySelector(".config-field.modified"))
+        })) {
       requestSandboxLoad(currentSandboxPath, true);
     }
   }
@@ -753,7 +762,7 @@
 
     categories.forEach((categoryName, categoryIndex) => {
       const section = document.createElement("div");
-      const stateKey = `${containerId}:${categoryIndex}`;
+      const stateKey = loadPolicy.collapseStateKey(containerId, categoryIndex);
       const isCollapsed = categoryOpenState[stateKey] === false;
       section.className = `config-category${isCollapsed ? " collapsed" : ""}`;
       section.dataset.category = categoryName;
@@ -884,7 +893,7 @@
         return;
       }
       const key = input.getAttribute("data-key");
-      if (String(savedValues[key] ?? "") === String(inputCurrentValue(input))) {
+      if (loadPolicy.shouldClearSavedMarker(savedValues[key], inputCurrentValue(input))) {
         field.classList.remove("modified");
       }
     });
@@ -1546,7 +1555,7 @@
       if (chevron) {
         chevron.textContent = collapsed ? "▸" : "▾";
       }
-      categoryOpenState[`${containerId}:${index}`] = !collapsed;
+      categoryOpenState[loadPolicy.collapseStateKey(containerId, index)] = !collapsed;
     });
   }
 
