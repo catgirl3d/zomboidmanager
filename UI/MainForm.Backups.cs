@@ -101,11 +101,17 @@ public partial class MainForm
                 file = "",
                 cancellable = false
             });
+            string displayMessage = result.Cancelled
+                ? Ui("backup.cancelledMessage")
+                : result.Success
+                    ? Ui("backup.resultCreated", result.FileCount, Path.GetFileName(result.Path ?? ""))
+                    : result.Message;
+
             SendToWeb("backup_result", new
             {
                 success = result.Success,
                 cancelled = result.Cancelled,
-                message = result.Message,
+                message = displayMessage,
                 path = result.Path,
                 fileCount = result.FileCount
             });
@@ -114,7 +120,7 @@ public partial class MainForm
                 HandleListBackups();
                 if (fromScheduler)
                 {
-                    SendToWeb("log", Ui("backup.completed", result.Message));
+                    SendToWeb("log", Ui("backup.completed", displayMessage));
                     _backupScheduler.MarkOneTimeDone();
                 }
             }
