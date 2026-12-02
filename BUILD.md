@@ -16,8 +16,8 @@ For end users: download the ready-made EXE from [Releases](https://github.com/Vu
 3. Build and run:
 
 ```powershell
-dotnet build
-dotnet run
+dotnet build ZomboidManager.csproj
+dotnet run --project ZomboidManager.csproj
 ```
 
 Or open `ZomboidManager.csproj` in Visual Studio and press F5.
@@ -29,16 +29,28 @@ Or open `ZomboidManager.csproj` in Visual Studio and press F5.
 Produces one self-contained `ZomboidManager.exe` (win-x64). The target PC does **not** need the .NET runtime installed. Code signing is a separate step afterward (SignPath, Azure Trusted Signing, etc.).
 
 ```powershell
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o "dist\ZomboidManager"
+dotnet publish ZomboidManager.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o "dist\ZomboidManager"
 ```
 
 Or use the included publish profile:
 
 ```powershell
-dotnet publish -p:PublishProfile=Release-Win-x64
+dotnet publish ZomboidManager.csproj -p:PublishProfile=Release-Win-x64
 ```
 
 Output: `dist\ZomboidManager\ZomboidManager.exe` — that is the file you sign and upload to GitHub Releases.
+
+## Running tests
+
+```powershell
+dotnet test
+```
+
+The solution contains the app and the xUnit project. For a single project:
+
+```powershell
+dotnet test ZomboidManager.Tests/ZomboidManager.Tests.csproj
+```
 
 ## Sensitive data
 

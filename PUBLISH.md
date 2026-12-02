@@ -11,7 +11,7 @@ UI-Cache: `%LocalAppData%\ZomboidManager\ui\`
 ## Release bauen
 
 ```powershell
-dotnet publish -c Release -o "dist\ZomboidManager"
+dotnet publish ZomboidManager.csproj -c Release -o "dist\ZomboidManager"
 ```
 
 Optional EXE-only zip:
