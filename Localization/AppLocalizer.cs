@@ -81,6 +81,7 @@ public static class AppLocalizer
             ["server.consoleOpened"] = "Server console opened (PID {0}).",
             ["server.startFailed"] = "Start failed: {0}",
             ["server.stoppingRcon"] = "Stopping via RCON quit...",
+            ["server.stoppingForce"] = "RCON is not configured — stopping the server forcibly.",
             ["server.stopCompleted"] = "Stop completed.",
             ["server.startBatMissing"] = "Start file not found. Configure Server folder + Start .bat in Settings.",
             ["server.alreadyOnlineShort"] = "Server already online. Press Stop first, then Start.",
@@ -321,6 +322,7 @@ public static class AppLocalizer
             ["server.consoleOpened"] = "Server-Konsole geöffnet (PID {0}).",
             ["server.startFailed"] = "Start fehlgeschlagen: {0}",
             ["server.stoppingRcon"] = "Stoppe per RCON quit...",
+            ["server.stoppingForce"] = "RCON ist nicht konfiguriert — Server wird erzwungen gestoppt.",
             ["server.stopCompleted"] = "Stop abgeschlossen.",
             ["server.startBatMissing"] =
                 "Start-Datei nicht gefunden. Server-Ordner + Start-.bat in Einstellungen konfigurieren.",

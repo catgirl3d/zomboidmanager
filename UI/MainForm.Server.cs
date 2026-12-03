@@ -166,11 +166,27 @@ public partial class MainForm
         try
         {
             CancelServerStartedDiscordWatch();
-            SendToWeb("server_console", new { line = Ui("server.stoppingRcon") });
-            string response = await _rconManager.SendCommandAsync(
-                _config.RconHost, _config.RconPort, _config.RconPassword, "quit");
-            SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
-            await Task.Delay(8000);
+            bool quitAttempted = false;
+            if (!IsRconConfigured())
+            {
+                SendToWeb("server_console", new { line = Ui("server.stoppingForce") });
+            }
+            else
+            {
+                SendToWeb("server_console", new { line = Ui("server.stoppingRcon") });
+                string response = await _rconManager.SendCommandAsync(
+                    _config.RconHost,
+                    _config.RconPort,
+                    _config.RconPassword,
+                    "quit",
+                    TimeSpan.FromSeconds(10),
+                    allowRetry: true);
+                SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
+                quitAttempted = true;
+            }
+
+            if (quitAttempted)
+                await Task.Delay(8000);
 
             foreach (string message in _serverProcessManager.KillServerTree())
                 SendToWeb("server_console", new { line = message });
@@ -190,12 +206,29 @@ public partial class MainForm
 
     private async Task ExecuteStopOnlyAsync()
     {
-        string response = await _rconManager.SendCommandAsync(
-            _config.RconHost, _config.RconPort, _config.RconPassword, "quit");
-        SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
-        await Task.Delay(15000);
+        bool quitAttempted = false;
+        if (!IsRconConfigured())
+        {
+            SendToWeb("server_console", new { line = Ui("server.stoppingForce") });
+        }
+        else
+        {
+            string response = await _rconManager.SendCommandAsync(
+                _config.RconHost,
+                _config.RconPort,
+                _config.RconPassword,
+                "quit",
+                TimeSpan.FromSeconds(10),
+                allowRetry: true);
+            SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
+            quitAttempted = true;
+        }
 
-        if (_serverProcessManager.IsPzServerJavaRunning())
+        if (quitAttempted)
+            await Task.Delay(15000);
+
+        bool javaRunning = _serverProcessManager.IsPzServerJavaRunning();
+        if (javaRunning || !quitAttempted)
         {
             foreach (string message in _serverProcessManager.KillServerTree())
                 SendToWeb("server_console", new { line = message });
