@@ -900,6 +900,13 @@ select:focus {
   margin-top: 2px;
 }
 
+.server-control-warning {
+  margin-top: 12px;
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .dash-control-card .server-control-row {
   margin-top: 4px;
 }

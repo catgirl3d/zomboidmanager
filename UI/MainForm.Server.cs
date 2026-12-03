@@ -162,34 +162,50 @@ public partial class MainForm
             return;
         }
 
+        if (!IsRconConfigured())
+        {
+            string blocked = Ui("server.rconRequiredStop");
+            SendToWeb("server_console", new { line = blocked });
+            SendToWeb("server_action_result", new { success = false, message = blocked });
+            return;
+        }
+
         _userStopInProgress = true;
         try
         {
-            CancelServerStartedDiscordWatch();
-            bool quitAttempted = false;
-            if (!IsRconConfigured())
+            SendToWeb("server_console", new { line = Ui("server.stoppingRcon") });
+            string response = await _rconManager.SendCommandAsync(
+                _config.RconHost,
+                _config.RconPort,
+                _config.RconPassword,
+                "quit",
+                TimeSpan.FromSeconds(10),
+                allowRetry: true);
+            SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
+
+            if (!IsRconSuccess(response))
             {
-                SendToWeb("server_console", new { line = Ui("server.stoppingForce") });
-            }
-            else
-            {
-                SendToWeb("server_console", new { line = Ui("server.stoppingRcon") });
-                string response = await _rconManager.SendCommandAsync(
-                    _config.RconHost,
-                    _config.RconPort,
-                    _config.RconPassword,
-                    "quit",
-                    TimeSpan.FromSeconds(10),
-                    allowRetry: true);
-                SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
-                quitAttempted = true;
+                string failed = Ui("server.rconStopFailed", response);
+                SendToWeb("server_console", new { line = failed });
+                SendToWeb("server_action_result", new { success = false, message = failed });
+                return;
             }
 
-            if (quitAttempted)
-                await Task.Delay(8000);
+            CancelServerStartedDiscordWatch();
+            await Task.Delay(8000);
 
             foreach (string message in _serverProcessManager.KillServerTree())
                 SendToWeb("server_console", new { line = message });
+
+            await Task.Delay(2000);
+            PzServerProcessLookupResult remaining = _serverProcessManager.LookupRunningServer();
+            if (remaining.Status != PzServerProcessLookupStatus.Missing)
+            {
+                string failed = Ui("server.stopUnverified");
+                SendToWeb("server_console", new { line = failed });
+                SendToWeb("server_action_result", new { success = false, message = failed });
+                return;
+            }
 
             SendToWeb("server_action_result", new { success = true, message = Ui("server.stopCompleted") });
             await HandleGetServerStatusAsync();
@@ -204,37 +220,58 @@ public partial class MainForm
         }
     }
 
-    private async Task ExecuteStopOnlyAsync()
+    private async Task<bool> ExecuteStopOnlyAsync()
     {
-        bool quitAttempted = false;
         if (!IsRconConfigured())
         {
-            SendToWeb("server_console", new { line = Ui("server.stoppingForce") });
+            string blocked = Ui("server.rconRequiredStop");
+            SendToWeb("server_console", new { line = blocked });
+            return false;
         }
-        else
+
+        string response = await _rconManager.SendCommandAsync(
+            _config.RconHost,
+            _config.RconPort,
+            _config.RconPassword,
+            "quit",
+            TimeSpan.FromSeconds(10),
+            allowRetry: true);
+        SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
+
+        if (!IsRconSuccess(response))
         {
-            string response = await _rconManager.SendCommandAsync(
-                _config.RconHost,
-                _config.RconPort,
-                _config.RconPassword,
-                "quit",
-                TimeSpan.FromSeconds(10),
-                allowRetry: true);
-            SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
-            quitAttempted = true;
+            string failed = Ui("server.rconStopFailed", response);
+            SendToWeb("server_console", new { line = failed });
+            return false;
         }
 
-        if (quitAttempted)
-            await Task.Delay(15000);
+        await Task.Delay(15000);
 
-        bool javaRunning = _serverProcessManager.IsPzServerJavaRunning();
-        if (javaRunning || !quitAttempted)
+        PzServerProcessLookupResult lookup = _serverProcessManager.LookupRunningServer();
+        if (lookup.Status == PzServerProcessLookupStatus.Indeterminate)
+        {
+            string unverified = Ui("steamcmd.stopUnverified");
+            SendToWeb("server_console", new { line = unverified });
+            return false;
+        }
+
+        if (lookup.Status == PzServerProcessLookupStatus.Found)
         {
             foreach (string message in _serverProcessManager.KillServerTree())
                 SendToWeb("server_console", new { line = message });
+
+            await Task.Delay(2000);
+            lookup = _serverProcessManager.LookupRunningServer();
+            if (lookup.Status != PzServerProcessLookupStatus.Missing)
+            {
+                string unverified = Ui("steamcmd.stopUnverified");
+                SendToWeb("server_console", new { line = unverified });
+                return false;
+            }
         }
 
         await HandleGetServerStatusAsync();
+        return true;
     }
 
     private void HandleUpdateServer()
@@ -329,7 +366,14 @@ public partial class MainForm
 
             PushSteamCmdUpdateStatus(true, Ui("steamcmd.statusStopping"));
             SendToWeb("server_console", new { line = Ui("steamcmd.stoppingServer") });
-            await ExecuteStopOnlyAsync();
+            if (!await ExecuteStopOnlyAsync())
+            {
+                string stopped = Ui("steamcmd.stopFailed");
+                PushSteamCmdUpdateStatus(false, stopped);
+                SendToWeb("server_console", new { line = stopped });
+                SendToWeb("log", stopped);
+                return;
+            }
 
             PushSteamCmdUpdateStatus(true, Ui("steamcmd.statusRunning"));
             SendToWeb("server_console", new { line = Ui("steamcmd.running") });
@@ -861,6 +905,7 @@ public partial class MainForm
         var payload = new
         {
             status,
+            rconConfigured = IsRconConfigured(),
             address = TryGetConfiguredGameAddress() ?? string.Empty,
             rconAddress,
             players,

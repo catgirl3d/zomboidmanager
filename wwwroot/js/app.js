@@ -21,6 +21,7 @@
   let toastHideTimer = null;
   let toastFadeTimer = null;
   let hasAutoLoadedIni = false;
+  let lastServerStatus = null;
 
   function tr(key) {
     return typeof window.t === "function" ? window.t(key) : key;
@@ -1691,9 +1692,26 @@
   }
 
   window.confirmManualRestart = function confirmManualRestart() {
+    if (lastServerStatus && lastServerStatus.rconConfigured === false) {
+      const message = tr("server.rconRequiredRestart");
+      showToast(message, false, 9000);
+      appendServerConsoleLine(message);
+      return;
+    }
     if (confirm(tr("server.confirmRestart"))) {
       sendToCSharp("manual_restart");
     }
+  };
+
+  window.requestStopServer = function requestStopServer() {
+    if (lastServerStatus && lastServerStatus.rconConfigured === false) {
+      const message = tr("server.rconRequiredStop");
+      showToast(message, false, 9000);
+      appendServerConsoleLine(message);
+      return;
+    }
+    appendServerConsoleLine("> stop_server");
+    sendToCSharp("stop_server");
   };
 
   window.requestStartServer = function requestStartServer() {
@@ -3398,6 +3416,20 @@
     const sidebarStatus = document.getElementById("sidebar-status");
 
     const status = String(payload.status || "").trim().toLowerCase();
+    lastServerStatus = payload;
+    const rconOff = payload.rconConfigured === false;
+    const serverActive = status !== "offline";
+    const warningEl = document.getElementById("server-control-warning");
+    if (warningEl) {
+      warningEl.classList.toggle("hidden", !(serverActive && rconOff));
+    }
+    for (const id of ["btn-server-stop", "btn-server-restart"]) {
+      const button = document.getElementById(id);
+      if (button) {
+        button.title = serverActive && rconOff ? tr("server.rconRequired") : "";
+      }
+    }
+
     const startBlocked = status === "online" || status === "starting" || status === "unverified";
     const startBtn = document.getElementById("btn-server-start");
     if (startBtn) {

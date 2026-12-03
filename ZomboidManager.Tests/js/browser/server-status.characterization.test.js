@@ -7,6 +7,7 @@ function statusPayload(extra = {}) {
     type: "server_status",
     payload: {
       status: "unverified",
+      rconConfigured: true,
       address: "",
       rconAddress: "127.0.0.1:27015",
       players: "–",
@@ -82,6 +83,10 @@ describe("server status characterization", () => {
     assert.equal(await app.text("#server-status-text"), "Online");
     assert.equal(await app.text("#server-address-text"), "play.example.com:16261");
     assert.equal(
+      await app.page.locator("#server-control-warning").isVisible(),
+      false
+    );
+    assert.equal(
       await app.page.locator("#btn-server-start").evaluate((el) => el.disabled),
       true
     );
@@ -99,6 +104,31 @@ describe("server status characterization", () => {
       await app.page.locator("#btn-server-start").evaluate((el) => el.title),
       ""
     );
+  });
+
+  test("warns and blocks Stop when RCON is not configured", async () => {
+    await app.send(statusPayload({ status: "online", rconConfigured: false }));
+
+    assert.equal(
+      await app.page.locator("#server-control-warning").isVisible(),
+      true
+    );
+    await app.clearSent();
+    await app.page.evaluate(() => window.requestStopServer());
+
+    const sent = await app.sent();
+    assert.equal(sent.some((message) => message.action === "stop_server"), false);
+    assert.match(await app.text("#toast"), /RCON is off/i);
+  });
+
+  test("warns and blocks Restart when RCON is not configured", async () => {
+    await app.send(statusPayload({ status: "online", rconConfigured: false }));
+    await app.clearSent();
+    await app.page.evaluate(() => window.confirmManualRestart());
+
+    const sent = await app.sent();
+    assert.equal(sent.some((message) => message.action === "manual_restart"), false);
+    assert.match(await app.text("#toast"), /RCON is off/i);
   });
 
   test("re-enables Start after online transitions to offline", async () => {

@@ -822,46 +822,93 @@ public partial class MainForm : Form
 
     private async Task StopServerThenCloseAsync()
     {
+        bool closeManager = false;
         try
         {
-            try { _modUpdateRestartFlow.TryCancel(); } catch { /* ignore */ }
             if (!_userStopInProgress)
             {
+                if (!IsRconConfigured())
+                {
+                    MessageBox.Show(
+                        this,
+                        Ui("server.rconRequiredStop"),
+                        Ui("close.title"),
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                    return;
+                }
+
+                try { _modUpdateRestartFlow.TryCancel(); } catch { /* ignore */ }
+
                 // Bypass the normal "restart in progress" guard — user explicitly chose stop & close.
                 _userStopInProgress = true;
                 try
                 {
+                    string response = await _rconManager.SendCommandAsync(
+                        _config.RconHost,
+                        _config.RconPort,
+                        _config.RconPassword,
+                        "quit",
+                        TimeSpan.FromSeconds(10),
+                        allowRetry: true);
+                    SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
+                    if (!IsRconSuccess(response))
+                    {
+                        MessageBox.Show(
+                            this,
+                            Ui("server.rconStopFailed", response),
+                            Ui("close.title"),
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+                        return;
+                    }
+
                     CancelServerStartedDiscordWatch();
-                    try
-                    {
-                        string response = await _rconManager.SendCommandAsync(
-                            _config.RconHost, _config.RconPort, _config.RconPassword, "quit");
-                        SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
-                        await Task.Delay(5000);
-                    }
-                    catch
-                    {
-                        // fall through to force-kill
-                    }
+                    await Task.Delay(5000);
 
                     foreach (string message in _serverProcessManager.KillServerTree())
                         SendToWeb("server_console", new { line = message });
+
+                    await Task.Delay(2000);
+                    PzServerProcessLookupResult remaining = _serverProcessManager.LookupRunningServer();
+                    if (remaining.Status != PzServerProcessLookupStatus.Missing)
+                    {
+                        MessageBox.Show(
+                            this,
+                            Ui("server.stopUnverified"),
+                            Ui("close.title"),
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+                        return;
+                    }
                 }
                 finally
                 {
                     _userStopInProgress = false;
                 }
             }
+
+            closeManager = true;
         }
-        catch
+        catch (Exception ex)
         {
-            // still attempt to close
+            try
+            {
+                SendToWeb("log", Ui("close.stopFailed", ex.Message));
+            }
+            catch
+            {
+                // ignore
+            }
         }
         finally
         {
-            _allowClose = true;
-            if (IsHandleCreated && !IsDisposed)
-                BeginInvoke(Close);
+            if (closeManager)
+            {
+                _allowClose = true;
+                if (IsHandleCreated && !IsDisposed)
+                    BeginInvoke(Close);
+            }
         }
     }
 }
