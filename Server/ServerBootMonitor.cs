@@ -80,6 +80,7 @@ public sealed class ServerBootMonitor : IDisposable
     private string? _detail;
     private DateTime _lastRconAttemptUtc = DateTime.MinValue;
     private bool _serverProcessSeen;
+    private bool _managedLaunchFailed;
     private bool _rconDisabledForLaunch;
     private CancellationTokenSource? _loopCts;
     private bool _started;
@@ -162,6 +163,7 @@ public sealed class ServerBootMonitor : IDisposable
             _lastRconAttemptUtc = DateTime.MinValue;
             _rconDisabledForLaunch = false;
             _serverProcessSeen = false;
+            _managedLaunchFailed = false;
             _state = ServerBootState.Starting;
 
             IReadOnlyList<string> roots = BuildRootsLocked(options, javaCommandLine: null, out _);
@@ -174,6 +176,37 @@ public sealed class ServerBootMonitor : IDisposable
         return launchId;
     }
 
+    /// <summary>
+    /// Called after the managed console exits. Gives a short grace for a detached Java
+    /// process, then marks a launch that never produced a server process as failed.
+    /// </summary>
+    public bool NotifyManagedConsoleExited(long launchId)
+    {
+        ServerBootSnapshot snapshot;
+        lock (_sync)
+        {
+            if (!_managedLaunch
+                || _launchId != launchId
+                || _managedLaunchFailed
+                || _process is not null
+                || _processUnknown
+                || !string.IsNullOrWhiteSpace(_readinessSource))
+            {
+                return false;
+            }
+
+            _managedLaunchFailed = true;
+            _state = ServerBootState.Offline;
+            _detail = "The server process did not start.";
+            _readinessSource = null;
+            snapshot = BuildSnapshotLocked();
+            _snapshot = snapshot;
+        }
+
+        RaiseChanged(snapshot);
+        return true;
+    }
+
     public void CancelManagedLaunch()
     {
         bool changed;
@@ -181,6 +214,7 @@ public sealed class ServerBootMonitor : IDisposable
         lock (_sync)
         {
             _managedLaunch = false;
+            _managedLaunchFailed = false;
             _launchOptions = null;
             _launchStartedUtc = null;
             _deadlineUtc = null;
@@ -214,8 +248,6 @@ public sealed class ServerBootMonitor : IDisposable
             if (_started || _disposed)
                 return;
             _started = true;
-            if (!_managedLaunch)
-                _logReader.Reset(BuildRootsLocked(_options, javaCommandLine: null, out _));
             _loopCts = new CancellationTokenSource();
             token = _loopCts.Token;
         }
@@ -237,7 +269,6 @@ public sealed class ServerBootMonitor : IDisposable
             DateTime now = _nowUtc();
             ServerBootOptions options;
             DateTime? launchedAfterUtc;
-            DateTime sessionStartedUtc;
             long launchId;
             bool managed;
             ServerBootSnapshot before;
@@ -247,7 +278,6 @@ public sealed class ServerBootMonitor : IDisposable
                 options = managed ? _launchOptions! : _options;
                 before = _snapshot;
                 launchedAfterUtc = managed ? _launchStartedUtc : null;
-                sessionStartedUtc = managed ? _launchStartedUtc ?? _watchStartedUtc : _watchStartedUtc;
                 launchId = _launchId;
             }
 
@@ -285,6 +315,7 @@ public sealed class ServerBootMonitor : IDisposable
                     _process = process;
                     _processUnknown = false;
                     _serverProcessSeen = true;
+                    _managedLaunchFailed = false;
                 }
                 else
                 {
@@ -298,10 +329,24 @@ public sealed class ServerBootMonitor : IDisposable
                     _process = null;
                 }
 
+                DateTime sessionStartedUtc = managed
+                    ? _launchStartedUtc ?? _watchStartedUtc
+                    : _process is not null && _process.StartedUtc != DateTime.MinValue
+                        ? _process.StartedUtc
+                        : _watchStartedUtc;
+
                 string? commandLine = _process?.CommandLine;
                 IReadOnlyList<string> roots = BuildRootsLocked(options, commandLine, out ServerDataPathResolution resolution);
                 _dataDirectory = resolution.DataPath;
                 _checkedPaths = roots;
+
+                bool resetExternalLogPositions = !managed
+                    && previousProcess is null
+                    && _process is not null
+                    && _process.StartedUtc != DateTime.MinValue
+                    && string.IsNullOrWhiteSpace(_readinessSource);
+                if (resetExternalLogPositions)
+                    _logReader.ResetForSession(roots, _process.StartedUtc);
 
                 bool canObserveServer = _process is not null || _processUnknown;
                 if (canObserveServer && _readinessSource is null)
@@ -408,6 +453,13 @@ public sealed class ServerBootMonitor : IDisposable
 
     private void UpdateStateLocked(DateTime now)
     {
+        if (_managedLaunchFailed && _process is null && string.IsNullOrWhiteSpace(_readinessSource))
+        {
+            _state = ServerBootState.Offline;
+            _detail = "The server process did not start.";
+            return;
+        }
+
         bool canObserveServer = _process is not null || _processUnknown;
         if (canObserveServer && !string.IsNullOrWhiteSpace(_readinessSource))
         {

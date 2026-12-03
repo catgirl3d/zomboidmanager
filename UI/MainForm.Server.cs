@@ -23,24 +23,51 @@ public partial class MainForm
         };
         _serverProcessManager.ProcessExited += () =>
         {
-            try
-            {
-                bool javaStillRunning = _serverProcessManager.IsPzServerJavaRunning();
-                SendToWeb(
-                    "server_console",
-                    new
-                    {
-                        line = javaStillRunning
-                            ? Ui("server.consoleExited")
-                            : Ui("server.processExited")
-                    });
-                _ = _serverBootMonitor.EvaluateAsync();
-            }
-            catch
-            {
-                // ignore
-            }
+            long launchId = _serverBootMonitor.Snapshot.LaunchId;
+            _ = HandleManagedConsoleExitedAsync(launchId);
         };
+    }
+
+    private async Task HandleManagedConsoleExitedAsync(long launchId)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            if (IsDisposed)
+                return;
+
+            await _serverBootMonitor.EvaluateAsync();
+            bool handled = _serverBootMonitor.NotifyManagedConsoleExited(launchId);
+            ServerBootSnapshot snapshot = _serverBootMonitor.Snapshot;
+            bool javaStillRunning = snapshot.ProcessId.HasValue
+                || _serverProcessManager.IsPzServerJavaRunning();
+
+            SendToWeb(
+                "server_console",
+                new
+                {
+                    line = javaStillRunning
+                        ? Ui("server.consoleExited")
+                        : Ui("server.processExited")
+                });
+
+            if (!handled)
+                return;
+
+            if (!_restartInProgress
+                && !_userStopInProgress
+                && !_steamCmdUpdateInFlight
+                && !_modUpdateRestartFlow.IsActive)
+            {
+                _statsCollector.NotifyUnexpectedExit();
+            }
+
+            await HandleGetServerStatusAsync(includePlayers: false);
+        }
+        catch
+        {
+            // ignore
+        }
     }
 
     private string? ResolveStartBatPath()

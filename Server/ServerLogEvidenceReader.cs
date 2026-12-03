@@ -35,6 +35,33 @@ public sealed class ServerLogEvidenceReader
         }
     }
 
+    /// <summary>
+    /// Seeds positions relative to a server process start. Files created by the current
+    /// session are read from the beginning; older files are skipped to EOF.
+    /// </summary>
+    public void ResetForSession(IEnumerable<string> roots, DateTime sessionStartedUtc)
+    {
+        _files.Clear();
+
+        foreach (string file in EnumerateCandidateFiles(roots))
+        {
+            try
+            {
+                var info = new FileInfo(file);
+                if (!info.Exists)
+                    continue;
+                long offset = info.CreationTimeUtc >= sessionStartedUtc.AddSeconds(-2)
+                    ? 0L
+                    : info.Length;
+                _files[file] = new FileState(offset, info.CreationTimeUtc);
+            }
+            catch
+            {
+                // inaccessible file — it will be retried by Scan
+            }
+        }
+    }
+
     public ServerLogScanResult Scan(IEnumerable<string> roots, DateTime sessionStartedUtc)
     {
         var checkedFiles = new List<string>();

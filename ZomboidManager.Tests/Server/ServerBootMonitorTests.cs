@@ -268,6 +268,67 @@ public class ServerBootMonitorTests
     }
 
     [Fact]
+    public async Task ExternalServer_Reattach_FindsMarkerFromCurrentProcessSession()
+    {
+        var harness = new Harness(withProcess: false);
+        harness.Process = new PzServerProcessInfo(555, harness.UtcNow.AddMinutes(-10), null);
+        string log = harness.WriteLog("*** SERVER STARTED ****\n");
+        File.SetCreationTimeUtc(log, harness.Process.StartedUtc.AddSeconds(1));
+
+        await harness.Monitor.EvaluateAsync();
+
+        Assert.Equal(ServerBootState.Online, harness.Monitor.Snapshot.State);
+        Assert.Equal("log", harness.Monitor.Snapshot.ReadinessSource);
+    }
+
+    [Fact]
+    public async Task ExternalServer_Reattach_IgnoresMarkerFromBeforeProcessStart()
+    {
+        var harness = new Harness(withProcess: false);
+        harness.Process = new PzServerProcessInfo(556, harness.UtcNow.AddMinutes(-10), null);
+        string log = harness.WriteLog("old session\n*** SERVER STARTED ****\n");
+        File.SetCreationTimeUtc(log, harness.Process.StartedUtc.AddHours(-1));
+
+        await harness.Monitor.EvaluateAsync();
+
+        Assert.Equal(ServerBootState.Unverified, harness.Monitor.Snapshot.State);
+        Assert.Null(harness.Monitor.Snapshot.ReadinessSource);
+    }
+
+    [Fact]
+    public void ManagedConsoleExitBeforeJava_IsReportedOnce()
+    {
+        var harness = new Harness(withProcess: false);
+        long launchId = harness.Monitor.BeginManagedLaunch(harness.Options);
+
+        Assert.True(harness.Monitor.NotifyManagedConsoleExited(launchId));
+        Assert.Equal(ServerBootState.Offline, harness.Monitor.Snapshot.State);
+        Assert.False(harness.Monitor.NotifyManagedConsoleExited(launchId));
+    }
+
+    [Fact]
+    public async Task ManagedConsoleExitWithLiveJava_DoesNotFailLaunch()
+    {
+        var harness = new Harness();
+        long launchId = harness.Monitor.BeginManagedLaunch(harness.Options);
+        await harness.Monitor.EvaluateAsync();
+
+        Assert.False(harness.Monitor.NotifyManagedConsoleExited(launchId));
+        Assert.NotEqual(ServerBootState.Offline, harness.Monitor.Snapshot.State);
+    }
+
+    [Fact]
+    public void ManagedConsoleExit_IgnoresOlderLaunch()
+    {
+        var harness = new Harness(withProcess: false);
+        long oldLaunchId = harness.Monitor.BeginManagedLaunch(harness.Options);
+        harness.Monitor.BeginManagedLaunch(harness.Options);
+
+        Assert.False(harness.Monitor.NotifyManagedConsoleExited(oldLaunchId));
+        Assert.Equal(ServerBootState.Starting, harness.Monitor.Snapshot.State);
+    }
+
+    [Fact]
     public async Task ExternalServer_WithRconConfirmation_BecomesOnline()
     {
         var harness = new Harness();
