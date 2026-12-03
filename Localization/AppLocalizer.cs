@@ -240,6 +240,10 @@ public static class AppLocalizer
                 "The Project Zomboid server appears to be running. What should happen when you close the manager?",
             ["close.stopAndClose"] = "Stop server & close",
             ["close.leaveRunning"] = "Leave running in background",
+            ["close.updateInProgress"] =
+                "A SteamCMD update is running. Wait for it to finish before closing Zomboid Manager.",
+            ["close.maintenanceInProgress"] =
+                "A server operation is in progress. Wait for it to finish before closing Zomboid Manager.",
 
             // App self-update
             ["appUpdate.inProgress"] = "An update is already in progress.",
@@ -486,6 +490,10 @@ public static class AppLocalizer
                 "Der Project-Zomboid-Server scheint noch zu laufen. Was soll beim Schließen des Managers passieren?",
             ["close.stopAndClose"] = "Server stoppen & schließen",
             ["close.leaveRunning"] = "Im Hintergrund weiterlaufen lassen",
+            ["close.updateInProgress"] =
+                "Ein SteamCMD-Update läuft. Bitte warte, bis es abgeschlossen ist, bevor du Zomboid Manager schließt.",
+            ["close.maintenanceInProgress"] =
+                "Eine Server-Aktion läuft. Bitte warte, bis sie abgeschlossen ist, bevor du Zomboid Manager schließt.",
 
             ["appUpdate.inProgress"] = "Ein Update läuft bereits.",
             ["appUpdate.checking"] = "Suche Updates…",
