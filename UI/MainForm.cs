@@ -844,6 +844,26 @@ public partial class MainForm : Form
                 _userStopInProgress = true;
                 try
                 {
+                    SendToWeb("server_console", new { line = Ui("rcon.prefix", "save") });
+                    string saveResponse = await _rconManager.SendCommandAsync(
+                        _config.RconHost,
+                        _config.RconPort,
+                        _config.RconPassword,
+                        "save",
+                        TimeSpan.FromSeconds(15),
+                        allowRetry: true);
+                    SendToWeb("server_console", new { line = Ui("rcon.response", saveResponse) });
+                    if (!IsRconSuccess(saveResponse))
+                    {
+                        MessageBox.Show(
+                            this,
+                            Ui("server.rconSaveFailed", saveResponse),
+                            Ui("close.title"),
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+                        return;
+                    }
+
                     string response = await _rconManager.SendCommandAsync(
                         _config.RconHost,
                         _config.RconPort,

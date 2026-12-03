@@ -174,6 +174,23 @@ public partial class MainForm
         try
         {
             SendToWeb("server_console", new { line = Ui("server.stoppingRcon") });
+            SendToWeb("server_console", new { line = Ui("rcon.prefix", "save") });
+            string saveResponse = await _rconManager.SendCommandAsync(
+                _config.RconHost,
+                _config.RconPort,
+                _config.RconPassword,
+                "save",
+                TimeSpan.FromSeconds(15),
+                allowRetry: true);
+            SendToWeb("server_console", new { line = Ui("rcon.response", saveResponse) });
+            if (!IsRconSuccess(saveResponse))
+            {
+                string saveFailed = Ui("server.rconSaveFailed", saveResponse);
+                SendToWeb("server_console", new { line = saveFailed });
+                SendToWeb("server_action_result", new { success = false, message = saveFailed });
+                return;
+            }
+
             string response = await _rconManager.SendCommandAsync(
                 _config.RconHost,
                 _config.RconPort,
@@ -226,6 +243,22 @@ public partial class MainForm
         {
             string blocked = Ui("server.rconRequiredStop");
             SendToWeb("server_console", new { line = blocked });
+            return false;
+        }
+
+        SendToWeb("server_console", new { line = Ui("rcon.prefix", "save") });
+        string saveResponse = await _rconManager.SendCommandAsync(
+            _config.RconHost,
+            _config.RconPort,
+            _config.RconPassword,
+            "save",
+            TimeSpan.FromSeconds(15),
+            allowRetry: true);
+        SendToWeb("server_console", new { line = Ui("rcon.response", saveResponse) });
+        if (!IsRconSuccess(saveResponse))
+        {
+            string saveFailed = Ui("server.rconSaveFailed", saveResponse);
+            SendToWeb("server_console", new { line = saveFailed });
             return false;
         }
 
