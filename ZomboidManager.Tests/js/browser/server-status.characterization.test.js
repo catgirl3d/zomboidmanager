@@ -63,6 +63,14 @@ describe("server status characterization", () => {
       await app.page.locator("#btn-server-start").evaluate((el) => el.title),
       ""
     );
+    assert.equal(
+      await app.page.locator("#btn-server-start").getAttribute("aria-disabled"),
+      "true"
+    );
+    assert.notEqual(
+      await app.page.locator("#btn-server-start").evaluate((el) => getComputedStyle(el).opacity),
+      "1"
+    );
   });
 
   test("renders the game address when the backend provides one", async () => {
@@ -115,6 +123,10 @@ describe("server status characterization", () => {
     assert.equal(
       await app.page.locator("#btn-server-start").evaluate((el) => el.title),
       ""
+    );
+    assert.equal(
+      await app.page.locator("#btn-server-start").getAttribute("aria-disabled"),
+      "false"
     );
   });
 

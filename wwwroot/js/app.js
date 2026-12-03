@@ -3397,12 +3397,13 @@
     const lastRestartEl = document.getElementById("server-lastrestart-text");
     const sidebarStatus = document.getElementById("sidebar-status");
 
-    const status = String(payload.status || "").toLowerCase();
+    const status = String(payload.status || "").trim().toLowerCase();
     const startBlocked = status === "online" || status === "starting" || status === "unverified";
     const startBtn = document.getElementById("btn-server-start");
     if (startBtn) {
       startBtn.disabled = startBlocked;
       startBtn.classList.toggle("disabled", startBlocked);
+      startBtn.setAttribute("aria-disabled", startBlocked ? "true" : "false");
       startBtn.title = status === "online"
         ? tr("server.startBlockedOnline")
         : status === "starting"

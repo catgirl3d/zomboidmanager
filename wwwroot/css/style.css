@@ -437,10 +437,13 @@ body {
 
 .btn:disabled,
 .btn.disabled {
-  opacity: 0.45;
+  opacity: 0.4;
+  filter: grayscale(1);
   cursor: not-allowed;
   transform: none;
   pointer-events: none;
+  box-shadow: none;
+  transition: none;
 }
 
 .btn.danger {
