@@ -139,6 +139,12 @@ body {
   background: var(--warning);
 }
 
+.status-indicator.unverified .status-dot,
+.status-dot.unverified {
+  background: var(--warning);
+  opacity: 0.72;
+}
+
 .status-indicator.offline .status-dot,
 .status-dot.offline {
   background: var(--error);
@@ -431,10 +437,13 @@ body {
 
 .btn:disabled,
 .btn.disabled {
-  opacity: 0.45;
+  opacity: 0.4;
+  filter: grayscale(1);
   cursor: not-allowed;
   transform: none;
   pointer-events: none;
+  box-shadow: none;
+  transition: none;
 }
 
 .btn.danger {
@@ -771,6 +780,11 @@ select:focus {
   box-shadow: 0 0 8px rgba(240, 180, 60, 0.45);
 }
 
+.dash-status-dot.unverified {
+  background: var(--warning);
+  opacity: 0.72;
+}
+
 .dash-status-dot.offline {
   background: var(--error);
 }
@@ -788,6 +802,11 @@ select:focus {
 
 .dash-status-title.is-starting {
   color: var(--warning);
+}
+
+.dash-status-title.is-unverified {
+  color: var(--warning);
+  opacity: 0.86;
 }
 
 .dash-status-title.is-offline {
@@ -879,6 +898,13 @@ select:focus {
   width: 100%;
   height: 48px;
   margin-top: 2px;
+}
+
+.server-control-warning {
+  margin-top: 12px;
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .dash-control-card .server-control-row {

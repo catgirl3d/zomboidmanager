@@ -13,12 +13,13 @@ public partial class MainForm
         try
         {
             List<LogFileInfo> logs = LogViewer.ListImportantLogs(_config);
+            string? resolvedDataPath = ServerDataPathResolver.ResolveConfigured(_config).DataPath;
             SendToWeb("log_list", new
             {
                 success = true,
-                zomboidLogsPath = string.IsNullOrWhiteSpace(_config.ZomboidDataPath)
+                zomboidLogsPath = string.IsNullOrWhiteSpace(resolvedDataPath)
                     ? ""
-                    : Path.Combine(_config.ZomboidDataPath, "Logs"),
+                    : Path.Combine(resolvedDataPath, "Logs"),
                 serverLogsPath = string.IsNullOrWhiteSpace(_config.ServerPath)
                     ? ""
                     : Path.Combine(_config.ServerPath, "logs"),
@@ -226,10 +227,11 @@ public partial class MainForm
                 };
 
                 string initial = "";
-                if (!string.IsNullOrWhiteSpace(_config.ZomboidDataPath))
+                string? resolvedDataPath = ServerDataPathResolver.ResolveConfigured(_config).DataPath;
+                if (!string.IsNullOrWhiteSpace(resolvedDataPath))
                 {
-                    string logs = Path.Combine(_config.ZomboidDataPath, "Logs");
-                    initial = Directory.Exists(logs) ? logs : _config.ZomboidDataPath;
+                    string logs = Path.Combine(resolvedDataPath, "Logs");
+                    initial = Directory.Exists(logs) ? logs : resolvedDataPath;
                 }
                 else if (!string.IsNullOrWhiteSpace(_config.ServerPath))
                 {

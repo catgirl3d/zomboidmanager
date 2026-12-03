@@ -27,15 +27,16 @@ internal static class UiHost
 #endif
 
         string version = string.IsNullOrWhiteSpace(appVersion) ? "0" : appVersion.Trim();
+        string cacheKey = BuildCacheKey(version);
         string markerPath = Path.Combine(UiRoot, ".ui-version");
         string indexPath = Path.Combine(UiRoot, "wwwroot", "index.html");
 
         bool upToDate = File.Exists(indexPath)
             && File.Exists(markerPath)
-            && string.Equals(File.ReadAllText(markerPath).Trim(), version, StringComparison.Ordinal);
+            && string.Equals(File.ReadAllText(markerPath).Trim(), cacheKey, StringComparison.Ordinal);
 
         if (!upToDate)
-            ExtractEmbeddedUi(version);
+            ExtractEmbeddedUi(cacheKey);
 
         if (!File.Exists(indexPath))
             throw new FileNotFoundException("UI could not be prepared from embedded resources.", indexPath);
@@ -43,7 +44,25 @@ internal static class UiHost
         return UiRoot;
     }
 
-    private static void ExtractEmbeddedUi(string version)
+    private static string BuildCacheKey(string version)
+    {
+        try
+        {
+            string? exePath = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath))
+            {
+                return version + "|" + File.GetLastWriteTimeUtc(exePath).Ticks;
+            }
+        }
+        catch
+        {
+            // fall back to the version-only key
+        }
+
+        return version;
+    }
+
+    private static void ExtractEmbeddedUi(string cacheKey)
     {
         Assembly assembly = Assembly.GetExecutingAssembly();
         string[] resources = assembly.GetManifestResourceNames()
@@ -82,6 +101,6 @@ internal static class UiHost
             input.CopyTo(output);
         }
 
-        File.WriteAllText(Path.Combine(UiRoot, ".ui-version"), version);
+        File.WriteAllText(Path.Combine(UiRoot, ".ui-version"), cacheKey);
     }
 }

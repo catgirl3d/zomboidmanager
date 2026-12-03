@@ -28,7 +28,7 @@ public static class BackupManager
         IProgress<BackupProgressUpdate>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        string zomboidData = config.ZomboidDataPath;
+        string zomboidData = ServerDataPathResolver.ResolveConfigured(config).DataPath ?? string.Empty;
         if (string.IsNullOrWhiteSpace(zomboidData) || !Directory.Exists(zomboidData))
             return BackupResult.Fail("Zomboid data folder is not configured or missing.");
 

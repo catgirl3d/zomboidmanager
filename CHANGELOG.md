@@ -1,5 +1,29 @@
 # Changelog
 
+## v1.1.1 (unreleased)
+
+### Fixed
+- **Server start detection** — the manager follows the running server’s actual `-cachedir` and confirms readiness by RCON or the current launch’s log marker; a portable server is no longer stuck on “Server is starting”
+- **Process inspection resilience** — an access-denied or WMI process lookup no longer marks a running server offline, and a stale launcher no longer blocks a restart after Java has stopped
+- **Reconnect to a running server** — reopening the manager with RCON disabled reads the current server session log, so the server no longer stays “unverified” until the next restart
+- **Fast start failures** — if the launcher exits before Java starts, the dashboard goes offline immediately and the crash is recorded instead of waiting a minute in “starting”
+- **Launcher diagnostics** — a non-zero start script exit is written to `error.log` with the exit code, launch id, PID, and BAT path; the server console also shows the exit code
+- **RCON settings** — changed host, port, or password now apply to an active launch without restarting the manager
+- **Safe stop without RCON** — without RCON, Stop, Restart, Stop & Close, and Steam updates are blocked with save/quit instructions; the manager never force-kills a running server without a clean save
+- **Save confirmation** — Stop, Stop & Close, and Steam updates now save before quitting; stop/restart/close/update abort when RCON does not explicitly confirm the save. For these actions, automatic taskkill is only a last resort after save and quit
+- **Post-kill verification** — after a forced kill the manager verifies that Java is gone and aborts instead of starting a second server, closing the manager, or continuing an update
+- **Restart status** — “Restart routine finished” is logged only after RCON or the log confirms the new server is ready, not when its process starts
+- **Rotated logs** — start detection reads dated log folders and handles log lines that are still being written
+- **UI refresh** — a rebuilt EXE with the same version reloads the embedded UI instead of serving stale files
+- **RCON-optional setups** — status falls back to the server log when RCON is disabled or unavailable instead of waiting for a marker in the wrong folder
+- **Unverified status** — if the process is running but readiness cannot be confirmed, the dashboard and sidebar say so instead of staying orange forever
+- **Portable data folders** — Log Viewer and backups now find `<ServerPath>\Zomboid` when the Zomboid data path is not configured
+- **Explicit data path** — a configured Zomboid data folder is no longer silently replaced by a fallback when it is temporarily unavailable
+- **Server address** — the dashboard shows the game address from `server_browser_announced_ip` or `PublicIP` using `DefaultPort` (no `UDPPort` fallback) and brackets IPv6 hosts; otherwise it labels the RCON endpoint explicitly
+- **Start button** — disabled and visibly greyed out (`aria-disabled`) while the server is online, starting, or its readiness is unverified; enabled again in `offline`
+- **Stale updates** — late status and process-exit events from a previous launch no longer trigger false Discord notices or crash records
+- **Discord restart notice** — sent only once per confirmed launch, never on a stale or unverified signal
+
 ## v1.1.0
 
 ### New

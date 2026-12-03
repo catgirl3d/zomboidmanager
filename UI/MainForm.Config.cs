@@ -666,6 +666,7 @@ public partial class MainForm
 
         ConfigManager.SaveImmediately(_config);
         _serverProcessManager.SetServerContext(_config.ServerPath, _config.StartBat);
+        _serverBootMonitor.UpdateOptions(BuildServerBootOptions());
         _statsCollector.ApplyInterval();
         RefreshHardwareStaticCache();
         SendToWeb("settings_saved", new { success = true });

@@ -53,12 +53,13 @@ public static class LogViewer
         }
 
         // Zomboid user data: ...\Zomboid\Logs plus console.txt at the data root
-        if (!string.IsNullOrWhiteSpace(config.ZomboidDataPath))
+        string? dataPath = ServerDataPathResolver.ResolveConfigured(config).DataPath;
+        if (!string.IsNullOrWhiteSpace(dataPath))
         {
-            AddFromFolder(Path.Combine(config.ZomboidDataPath, "Logs"), "Zomboid Logs");
-            AddFromFolder(Path.Combine(config.ZomboidDataPath, "logs"), "Zomboid Logs");
-            TryAdd(Path.Combine(config.ZomboidDataPath, "console.txt"), "Zomboid Logs", seen, results);
-            TryAdd(Path.Combine(config.ZomboidDataPath, "server-console.txt"), "Zomboid Logs", seen, results);
+            AddFromFolder(Path.Combine(dataPath, "Logs"), "Zomboid Logs");
+            AddFromFolder(Path.Combine(dataPath, "logs"), "Zomboid Logs");
+            TryAdd(Path.Combine(dataPath, "console.txt"), "Zomboid Logs", seen, results);
+            TryAdd(Path.Combine(dataPath, "server-console.txt"), "Zomboid Logs", seen, results);
         }
 
         // Dedicated server install: ...\pzServer\logs
@@ -135,12 +136,13 @@ public static class LogViewer
         if (IsUnderAllowedRoot(fullPath, config))
             return true;
 
-        if (!IsConsoleLogFile(fullPath) || string.IsNullOrWhiteSpace(config.ZomboidDataPath))
+        string? configuredDataPath = ServerDataPathResolver.ResolveConfigured(config).DataPath;
+        if (!IsConsoleLogFile(fullPath) || string.IsNullOrWhiteSpace(configuredDataPath))
             return false;
 
         try
         {
-            string dataRoot = Path.GetFullPath(config.ZomboidDataPath)
+            string dataRoot = Path.GetFullPath(configuredDataPath)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             string dir = Path.GetDirectoryName(fullPath) ?? "";
             return string.Equals(Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
@@ -164,10 +166,11 @@ public static class LogViewer
     public static bool IsUnderAllowedRoot(string fullPath, AppConfig config)
     {
         var roots = new List<string>();
-        if (!string.IsNullOrWhiteSpace(config.ZomboidDataPath))
+        string? dataPath = ServerDataPathResolver.ResolveConfigured(config).DataPath;
+        if (!string.IsNullOrWhiteSpace(dataPath))
         {
-            roots.Add(Path.Combine(config.ZomboidDataPath.Trim(), "Logs"));
-            roots.Add(Path.Combine(config.ZomboidDataPath.Trim(), "logs"));
+            roots.Add(Path.Combine(dataPath.Trim(), "Logs"));
+            roots.Add(Path.Combine(dataPath.Trim(), "logs"));
         }
         if (!string.IsNullOrWhiteSpace(config.ServerPath))
         {

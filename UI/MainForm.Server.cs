@@ -15,29 +15,58 @@ public partial class MainForm
             try
             {
                 SendToWeb("server_console", new { line });
-                _serverStartupWatcher?.ObserveLine(line);
             }
             catch
             {
                 // never crash host from console piping
             }
         };
-        _serverProcessManager.ProcessExited += () =>
+        _serverProcessManager.ProcessExited += (pid, launchId) =>
         {
-            try
-            {
-                ClearServerBootState();
-                SendToWeb("server_console", new { line = Ui("server.processExited") });
-                if (!_restartInProgress && !_userStopInProgress)
-                    _statsCollector.NotifyUnexpectedExit();
-                // Cheap online/offline only — may fire while Server tab is hidden.
-                _ = HandleGetServerStatusAsync(includePlayers: false);
-            }
-            catch
-            {
-                // ignore
-            }
+            _ = HandleManagedConsoleExitedAsync(launchId);
         };
+    }
+
+    private async Task HandleManagedConsoleExitedAsync(long launchId)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            if (IsDisposed)
+                return;
+
+            await _serverBootMonitor.EvaluateAsync();
+            bool handled = _serverBootMonitor.NotifyManagedConsoleExited(launchId);
+            ServerBootSnapshot snapshot = _serverBootMonitor.Snapshot;
+            bool javaStillRunning = snapshot.ProcessId.HasValue
+                || _serverProcessManager.IsPzServerJavaRunning();
+
+            SendToWeb(
+                "server_console",
+                new
+                {
+                    line = javaStillRunning
+                        ? Ui("server.consoleExited")
+                        : Ui("server.processExited")
+                });
+
+            if (!handled)
+                return;
+
+            if (!_restartInProgress
+                && !_userStopInProgress
+                && !_steamCmdUpdateInFlight
+                && !_modUpdateRestartFlow.IsActive)
+            {
+                NotifyUnexpectedExitOnce(launchId);
+            }
+
+            await HandleGetServerStatusAsync(includePlayers: false);
+        }
+        catch
+        {
+            // ignore
+        }
     }
 
     private string? ResolveStartBatPath()
@@ -72,8 +101,9 @@ public partial class MainForm
             }
 
             bool javaRunning = _serverProcessManager.IsPzServerJavaRunning();
+            ServerBootState bootState = _serverBootMonitor.Snapshot.State;
 
-            if (javaRunning || _serverProcessManager.IsManagedProcessRunning)
+            if (ServerStartGuard.ShouldBlockStart(bootState, javaRunning))
             {
                 SendToWeb("server_console", new
                 {
@@ -88,14 +118,29 @@ public partial class MainForm
             }
 
             SendToWeb("server_console", new { line = Ui("server.starting", batPath) });
-            Process process = _serverProcessManager.StartServer(batPath, embedConsole: true);
+            ServerBootOptions bootOptions = BuildServerBootOptions();
+            long launchId = _serverBootMonitor.BeginManagedLaunch(bootOptions);
+
+            Process process;
+            try
+            {
+                process = _serverProcessManager.StartServer(
+                    batPath,
+                    embedConsole: true,
+                    launchId: launchId);
+            }
+            catch
+            {
+                _serverBootMonitor.CancelManagedLaunch();
+                throw;
+            }
+
             SendToWeb("server_console", new { line = Ui("server.consoleOpened", process.Id) });
             SendToWeb("server_action_result", new
             {
                 success = true,
                 message = Ui("server.startRequested")
             });
-            ArmServerStartedDiscordWatch();
             _ = HandleGetServerStatusAsync();
         }
         catch (Exception ex)
@@ -117,18 +162,67 @@ public partial class MainForm
             return;
         }
 
+        if (!IsRconConfigured())
+        {
+            string blocked = Ui("server.rconRequiredStop");
+            SendToWeb("server_console", new { line = blocked });
+            SendToWeb("server_action_result", new { success = false, message = blocked });
+            return;
+        }
+
         _userStopInProgress = true;
         try
         {
-            CancelServerStartedDiscordWatch();
             SendToWeb("server_console", new { line = Ui("server.stoppingRcon") });
+            SendToWeb("server_console", new { line = Ui("rcon.prefix", "save") });
+            string saveResponse = await _rconManager.SendCommandAsync(
+                _config.RconHost,
+                _config.RconPort,
+                _config.RconPassword,
+                "save",
+                TimeSpan.FromSeconds(15),
+                allowRetry: true);
+            SendToWeb("server_console", new { line = Ui("rcon.response", saveResponse) });
+            if (!RconResponse.IsSaveConfirmed(saveResponse))
+            {
+                string saveFailed = Ui("server.rconSaveFailed", saveResponse);
+                SendToWeb("server_console", new { line = saveFailed });
+                SendToWeb("server_action_result", new { success = false, message = saveFailed });
+                return;
+            }
+
             string response = await _rconManager.SendCommandAsync(
-                _config.RconHost, _config.RconPort, _config.RconPassword, "quit");
+                _config.RconHost,
+                _config.RconPort,
+                _config.RconPassword,
+                "quit",
+                TimeSpan.FromSeconds(10),
+                allowRetry: true);
             SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
+
+            if (!RconResponse.IsSuccess(response))
+            {
+                string failed = Ui("server.rconStopFailed", response);
+                SendToWeb("server_console", new { line = failed });
+                SendToWeb("server_action_result", new { success = false, message = failed });
+                return;
+            }
+
+            CancelServerStartedDiscordWatch();
             await Task.Delay(8000);
 
             foreach (string message in _serverProcessManager.KillServerTree())
                 SendToWeb("server_console", new { line = message });
+
+            await Task.Delay(2000);
+            PzServerProcessLookupResult remaining = _serverProcessManager.LookupRunningServer();
+            if (remaining.Status != PzServerProcessLookupStatus.Missing)
+            {
+                string failed = Ui("server.stopUnverified");
+                SendToWeb("server_console", new { line = failed });
+                SendToWeb("server_action_result", new { success = false, message = failed });
+                return;
+            }
 
             SendToWeb("server_action_result", new { success = true, message = Ui("server.stopCompleted") });
             await HandleGetServerStatusAsync();
@@ -143,20 +237,74 @@ public partial class MainForm
         }
     }
 
-    private async Task ExecuteStopOnlyAsync()
+    private async Task<bool> ExecuteStopOnlyAsync()
     {
+        if (!IsRconConfigured())
+        {
+            string blocked = Ui("server.rconRequiredStop");
+            SendToWeb("server_console", new { line = blocked });
+            return false;
+        }
+
+        SendToWeb("server_console", new { line = Ui("rcon.prefix", "save") });
+        string saveResponse = await _rconManager.SendCommandAsync(
+            _config.RconHost,
+            _config.RconPort,
+            _config.RconPassword,
+            "save",
+            TimeSpan.FromSeconds(15),
+            allowRetry: true);
+        SendToWeb("server_console", new { line = Ui("rcon.response", saveResponse) });
+        if (!RconResponse.IsSaveConfirmed(saveResponse))
+        {
+            string saveFailed = Ui("server.rconSaveFailed", saveResponse);
+            SendToWeb("server_console", new { line = saveFailed });
+            return false;
+        }
+
         string response = await _rconManager.SendCommandAsync(
-            _config.RconHost, _config.RconPort, _config.RconPassword, "quit");
+            _config.RconHost,
+            _config.RconPort,
+            _config.RconPassword,
+            "quit",
+            TimeSpan.FromSeconds(10),
+            allowRetry: true);
         SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
+
+        if (!RconResponse.IsSuccess(response))
+        {
+            string failed = Ui("server.rconStopFailed", response);
+            SendToWeb("server_console", new { line = failed });
+            return false;
+        }
+
         await Task.Delay(15000);
 
-        if (_serverProcessManager.IsPzServerJavaRunning())
+        PzServerProcessLookupResult lookup = _serverProcessManager.LookupRunningServer();
+        if (lookup.Status == PzServerProcessLookupStatus.Indeterminate)
+        {
+            string unverified = Ui("steamcmd.stopUnverified");
+            SendToWeb("server_console", new { line = unverified });
+            return false;
+        }
+
+        if (lookup.Status == PzServerProcessLookupStatus.Found)
         {
             foreach (string message in _serverProcessManager.KillServerTree())
                 SendToWeb("server_console", new { line = message });
+
+            await Task.Delay(2000);
+            lookup = _serverProcessManager.LookupRunningServer();
+            if (lookup.Status != PzServerProcessLookupStatus.Missing)
+            {
+                string unverified = Ui("steamcmd.stopUnverified");
+                SendToWeb("server_console", new { line = unverified });
+                return false;
+            }
         }
 
         await HandleGetServerStatusAsync();
+        return true;
     }
 
     private void HandleUpdateServer()
@@ -251,7 +399,14 @@ public partial class MainForm
 
             PushSteamCmdUpdateStatus(true, Ui("steamcmd.statusStopping"));
             SendToWeb("server_console", new { line = Ui("steamcmd.stoppingServer") });
-            await ExecuteStopOnlyAsync();
+            if (!await ExecuteStopOnlyAsync())
+            {
+                string stopped = Ui("steamcmd.stopFailed");
+                PushSteamCmdUpdateStatus(false, stopped);
+                SendToWeb("server_console", new { line = stopped });
+                SendToWeb("log", stopped);
+                return;
+            }
 
             PushSteamCmdUpdateStatus(true, Ui("steamcmd.statusRunning"));
             SendToWeb("server_console", new { line = Ui("steamcmd.running") });
@@ -326,149 +481,166 @@ public partial class MainForm
     {
         try
         {
-            _serverStartupWatchCts?.Cancel();
-            _serverStartupWatchCts?.Dispose();
+            _serverBootMonitor.CancelManagedLaunch();
+        }
+        catch
+        {
+            // ignore shutdown races
+        }
+    }
+
+    private ServerBootOptions BuildServerBootOptions() => new(
+        ServerPath: _config.ServerPath ?? string.Empty,
+        StartBatPath: ResolveStartBatPath() ?? string.Empty,
+        ZomboidDataPath: _config.ZomboidDataPath ?? string.Empty,
+        ZomboidUserPath: _config.ZomboidUserPath ?? string.Empty,
+        LastIniFilePath: _config.LastIniFilePath ?? string.Empty,
+        RconHost: _config.RconHost ?? string.Empty,
+        RconPort: _config.RconPort,
+        RconPassword: _config.RconPassword ?? string.Empty);
+
+    private async Task<RconProbeOutcome> ProbeServerReadinessAsync(
+        ServerBootOptions options,
+        CancellationToken cancellationToken)
+    {
+        if (!RconSettings.IsConfigured(options.RconHost, options.RconPort, options.RconPassword))
+            return RconProbeOutcome.Disabled;
+
+        string response = await _rconManager.SendCommandAsync(
+            options.RconHost,
+            options.RconPort,
+            options.RconPassword,
+            "players",
+            TimeSpan.FromSeconds(3),
+            cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(response))
+            return RconProbeOutcome.Unavailable;
+
+        if (response.StartsWith("RCON error", StringComparison.OrdinalIgnoreCase))
+        {
+            return response.Contains("auth", StringComparison.OrdinalIgnoreCase)
+                || response.Contains("password", StringComparison.OrdinalIgnoreCase)
+                ? RconProbeOutcome.AuthFailed
+                : RconProbeOutcome.Unavailable;
+        }
+
+        return RconProbeOutcome.Success;
+    }
+
+    private void OnServerBootSnapshotChanged(ServerBootSnapshot snapshot)
+    {
+        try
+        {
+            if (IsDisposed)
+                return;
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action(() => OnServerBootSnapshotChanged(snapshot)));
+                return;
+            }
+
+            ServerBootSnapshot current = _serverBootMonitor.Snapshot;
+            if (current.LaunchId != snapshot.LaunchId
+                || current.IsManagedLaunch != snapshot.IsManagedLaunch)
+            {
+                return;
+            }
+
+            _ = HandleGetServerStatusAsync(includePlayers: false);
+
+            ServerBootState previousState = _lastBootState;
+            _lastBootState = current.State;
+
+            if (current.State == ServerBootState.Unverified
+                && previousState == ServerBootState.Starting
+                && !_userStopInProgress
+                && !_restartInProgress)
+            {
+                string paths = string.Join(", ", current.CheckedPaths);
+                string line = string.IsNullOrWhiteSpace(paths)
+                    ? Ui("server.readinessUnverifiedNoLogs")
+                    : Ui("server.readinessUnverified", paths);
+                SendToWeb("server_console", new { line });
+                SendToWeb("log", line);
+            }
+
+            if (current.State == ServerBootState.Online
+                && current.LaunchId == _pendingRestartReadyLaunchId
+                && current.LaunchId != 0)
+            {
+                _pendingRestartReadyLaunchId = 0;
+                string finished = Ui("restart.routineFinished");
+                SendToWeb("log", finished);
+                SendToWeb("server_console", new { line = finished });
+            }
+
+            if (current.State == ServerBootState.Online
+                && current.IsManagedLaunch
+                && current.LaunchId != _lastDiscordReadyLaunchId)
+            {
+                _lastDiscordReadyLaunchId = current.LaunchId;
+                _ = NotifyDiscordEventAsync(DiscordEventCatalog.ServerRestarted);
+            }
+        }
+        catch
+        {
+            // status pushes must never break the monitor
+        }
+    }
+
+    private void OnServerBootProcessExited(int pid, long launchId)
+    {
+        try
+        {
+            if (IsDisposed)
+                return;
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action(() => OnServerBootProcessExited(pid, launchId)));
+                return;
+            }
+
+            ServerBootSnapshot current = _serverBootMonitor.Snapshot;
+            if (current.LaunchId != launchId)
+                return;
+            if (current.ProcessId.HasValue && current.ProcessId.Value != pid)
+                return;
+
+            if (current.IsManagedLaunch
+                && !_restartInProgress
+                && !_userStopInProgress
+                && !_steamCmdUpdateInFlight
+                && !_modUpdateRestartFlow.IsActive)
+            {
+                NotifyUnexpectedExitOnce(launchId);
+            }
+            _ = HandleGetServerStatusAsync(includePlayers: false);
         }
         catch
         {
             // ignore
         }
-
-        _serverStartupWatchCts = null;
-        _serverStartupWatcher = null;
-        ClearServerBootState();
     }
 
-    private void ClearServerBootState()
+    private void NotifyUnexpectedExitOnce(long launchId)
     {
-        _awaitingServerReady = false;
-        _serverReadyConfirmed = false;
-    }
-
-    private void MarkServerBootStarting()
-    {
-        _awaitingServerReady = true;
-        _serverReadyConfirmed = false;
-    }
-
-    private void MarkServerBootReady()
-    {
-        _awaitingServerReady = false;
-        _serverReadyConfirmed = true;
-    }
-
-    /// <summary>
-    /// UI status: Online only after SERVER STARTED (or Java already up outside our boot watch).
-    /// Starting while we wait for that marker after a manager launch.
-    /// </summary>
-    private string ResolveServerUiStatus(bool javaOnline)
-    {
-        if (!javaOnline)
-            return "offline";
-        if (_serverReadyConfirmed)
-            return "online";
-        if (_awaitingServerReady)
-            return "starting";
-        if (_serverProcessManager.IsManagedProcessRunning)
-            return "starting";
-        return "online";
-    }
-
-    /// <summary>
-    /// After any StartServer call: Discord "back online" only when the PZ log marker appears
-    /// (not when the console process starts). Shared by manual start, scheduled/manual restart,
-    /// and mod-update auto-restart.
-    /// </summary>
-    private void ArmServerStartedDiscordWatch(
-        IReadOnlyDictionary<string, string>? placeholders = null)
-    {
-        CancelServerStartedDiscordWatch();
-        MarkServerBootStarting();
-        _ = HandleGetServerStatusAsync(includePlayers: false);
-
-        var cts = new CancellationTokenSource();
-        _serverStartupWatchCts = cts;
-        var watcher = new ServerStartupWatcher();
-        _serverStartupWatcher = watcher;
-
-        Dictionary<string, string>? vars = placeholders is null
-            ? null
-            : new Dictionary<string, string>(placeholders, StringComparer.OrdinalIgnoreCase);
-
-        _ = Task.Run(async () =>
+        if (launchId > 0
+            && Interlocked.Exchange(ref _lastUnexpectedExitLaunchId, launchId) == launchId)
         {
-            try
-            {
-                bool found = await watcher.WaitAsync(
-                    ResolveServerStartupLogRoots(),
-                    ServerStartupWatcher.DefaultTimeout,
-                    cts.Token,
-                    msg =>
-                    {
-                        try
-                        {
-                            SendToWeb("server_console", new { line = msg });
-                        }
-                        catch
-                        {
-                            // ignore
-                        }
-                    });
-
-                if (cts.IsCancellationRequested)
-                    return;
-
-                if (found)
-                {
-                    MarkServerBootReady();
-                    await NotifyDiscordEventAsync(DiscordEventCatalog.ServerRestarted, vars);
-                    await HandleGetServerStatusAsync(includePlayers: false);
-                    return;
-                }
-
-                _awaitingServerReady = false;
-                SendToWeb("server_console", new { line = Ui("server.startedMarkerTimeout") });
-                SendToWeb("log", Ui("server.startedMarkerTimeout"));
-                await HandleGetServerStatusAsync(includePlayers: false);
-            }
-            catch (OperationCanceledException)
-            {
-                // superseded or form closing
-            }
-            catch (Exception ex)
-            {
-                try
-                {
-                    SendToWeb("log", Ui("server.startedMarkerWatchFailed", ex.Message));
-                }
-                catch
-                {
-                    // ignore
-                }
-            }
-        });
-    }
-
-    private IEnumerable<string> ResolveServerStartupLogRoots()
-    {
-        var roots = new List<string>();
-        void Add(string? path)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-                return;
-            string full = Path.GetFullPath(path.Trim());
-            if (!roots.Contains(full, StringComparer.OrdinalIgnoreCase))
-                roots.Add(full);
+            return;
         }
 
-        Add(_config.ServerPath);
-        Add(_config.ZomboidDataPath);
-        Add(_config.ZomboidUserPath);
-        Add(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            "Zomboid"));
-        return roots;
+        _statsCollector.NotifyUnexpectedExit();
     }
+
+    private static string BootStateToStatus(ServerBootState state) => state switch
+    {
+        ServerBootState.Online => "online",
+        ServerBootState.Starting => "starting",
+        ServerBootState.Unverified => "unverified",
+        _ => "offline"
+    };
 
     private async Task HandleGetPlayerListAsync()
     {
@@ -724,8 +896,9 @@ public partial class MainForm
 
     private async Task HandleGetServerStatusAsync(bool includePlayers = true)
     {
-        bool javaOnline = IsJavaServerOnline();
-        string status = ResolveServerUiStatus(javaOnline);
+        _serverBootMonitor.Start();
+        ServerBootSnapshot boot = _serverBootMonitor.Snapshot;
+        string status = BootStateToStatus(boot.State);
 
         string players = "–";
         int playerCount = 0;
@@ -735,26 +908,18 @@ public partial class MainForm
         {
             try
             {
-                Task<string> rconTask = _rconManager.SendCommandAsync(
+                string response = await _rconManager.SendCommandAsync(
                     _config.RconHost,
                     _config.RconPort,
                     _config.RconPassword,
-                    "players");
+                    "players",
+                    TimeSpan.FromSeconds(4));
 
-                Task completed = await Task.WhenAny(rconTask, Task.Delay(TimeSpan.FromSeconds(4)));
-                if (completed == rconTask)
+                if (!string.IsNullOrWhiteSpace(response)
+                    && !response.StartsWith("RCON error", StringComparison.OrdinalIgnoreCase))
                 {
-                    string response = await rconTask;
-                    if (string.IsNullOrWhiteSpace(response)
-                        || response.StartsWith("RCON error", StringComparison.OrdinalIgnoreCase))
-                    {
-                        players = "–";
-                    }
-                    else
-                    {
-                        players = response.Trim();
-                        playerCount = CountPlayersFromRcon(response);
-                    }
+                    players = response.Trim();
+                    playerCount = CountPlayersFromRcon(response);
                 }
             }
             catch
@@ -763,14 +928,29 @@ public partial class MainForm
             }
         }
 
+        ServerBootSnapshot latestBoot = _serverBootMonitor.Snapshot;
+        string latestStatus = BootStateToStatus(latestBoot.State);
+        if (!string.Equals(latestStatus, status, StringComparison.Ordinal))
+        {
+            status = latestStatus;
+            if (!string.Equals(status, "online", StringComparison.Ordinal))
+            {
+                players = "–";
+                playerCount = 0;
+            }
+        }
+
         string lastRestart = _lastRestartTime.HasValue
             ? _lastRestartTime.Value.ToString("dd.MM.yyyy HH:mm:ss")
             : Ui("server.noRestartYet");
 
+        string rconAddress = $"{_config.RconHost}:{_config.RconPort}";
         var payload = new
         {
             status,
-            address = $"{_config.RconHost}:{_config.RconPort}",
+            rconConfigured = IsRconConfigured(),
+            address = TryGetConfiguredGameAddress() ?? string.Empty,
+            rconAddress,
             players,
             playerCount,
             maxPlayers,
@@ -778,6 +958,23 @@ public partial class MainForm
         };
 
         SendToWeb("server_status", payload);
+    }
+
+    private string? TryGetConfiguredGameAddress()
+    {
+        try
+        {
+            string? path = _config.LastIniFilePath;
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                return null;
+
+            Dictionary<string, string> ini = IniManager.ReadIni(path);
+            return ServerGameAddressResolver.TryFormat(ini);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static int CountPlayersFromRcon(string response)

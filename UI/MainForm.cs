@@ -42,12 +42,11 @@ public partial class MainForm : Form
     private bool _modUpdateCheckInFlight;
     private bool _userStopInProgress;
     private readonly Stopwatch _startupWatch = Stopwatch.StartNew();
-    private ServerStartupWatcher? _serverStartupWatcher;
-    private CancellationTokenSource? _serverStartupWatchCts;
-    /// <summary>True while waiting for *** SERVER STARTED *** after a manager-launched boot.</summary>
-    private bool _awaitingServerReady;
-    /// <summary>True after the SERVER STARTED log marker was seen for the current boot.</summary>
-    private bool _serverReadyConfirmed;
+    private ServerBootMonitor _serverBootMonitor = null!;
+    private long _lastDiscordReadyLaunchId;
+    private long _pendingRestartReadyLaunchId;
+    private long _lastUnexpectedExitLaunchId;
+    private ServerBootState _lastBootState = ServerBootState.Offline;
 
     private AppConfig _config;
     private string Ui(string key) => AppLocalizer.Get(_config.UiLanguage, key);
@@ -121,6 +120,13 @@ public partial class MainForm : Form
         ApplyAppIcon();
 
         _serverProcessManager.SetServerContext(_config.ServerPath, _config.StartBat);
+        _serverBootMonitor = new ServerBootMonitor(
+            BuildServerBootOptions(),
+            () => DateTime.UtcNow,
+            launchedAfterUtc => _serverProcessManager.LookupRunningServer(launchedAfterUtc),
+            ProbeServerReadinessAsync);
+        _serverBootMonitor.Changed += OnServerBootSnapshotChanged;
+        _serverBootMonitor.ProcessExited += OnServerBootProcessExited;
         _webView = new WebView2
         {
             Dock = DockStyle.Fill
@@ -207,6 +213,7 @@ public partial class MainForm : Form
 
         StartSchedulerHeartbeat();
         _statsCollector.Start();
+        _serverBootMonitor.Start();
 
         Debug.WriteLine(
             $"[startup] deferred services started at {_startupWatch.ElapsedMilliseconds} ms " +
@@ -740,6 +747,7 @@ public partial class MainForm : Form
             _schedulerHeartbeat.Dispose();
             try { _modUpdateRestartFlow.TryCancel(); } catch { /* ignore */ }
             try { CancelServerStartedDiscordWatch(); } catch { /* ignore */ }
+            try { _serverBootMonitor.Dispose(); } catch { /* ignore */ }
             // Flush any coalesced config.json write before tearing down.
             ConfigManager.SaveImmediately(_config);
             ConfigManager.DisposeDebounceTimer();
@@ -815,46 +823,113 @@ public partial class MainForm : Form
 
     private async Task StopServerThenCloseAsync()
     {
+        bool closeManager = false;
         try
         {
-            try { _modUpdateRestartFlow.TryCancel(); } catch { /* ignore */ }
             if (!_userStopInProgress)
             {
+                if (!IsRconConfigured())
+                {
+                    MessageBox.Show(
+                        this,
+                        Ui("server.rconRequiredStop"),
+                        Ui("close.title"),
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                    return;
+                }
+
+                try { _modUpdateRestartFlow.TryCancel(); } catch { /* ignore */ }
+
                 // Bypass the normal "restart in progress" guard — user explicitly chose stop & close.
                 _userStopInProgress = true;
                 try
                 {
+                    SendToWeb("server_console", new { line = Ui("rcon.prefix", "save") });
+                    string saveResponse = await _rconManager.SendCommandAsync(
+                        _config.RconHost,
+                        _config.RconPort,
+                        _config.RconPassword,
+                        "save",
+                        TimeSpan.FromSeconds(15),
+                        allowRetry: true);
+                    SendToWeb("server_console", new { line = Ui("rcon.response", saveResponse) });
+                    if (!RconResponse.IsSaveConfirmed(saveResponse))
+                    {
+                        MessageBox.Show(
+                            this,
+                            Ui("server.rconSaveFailed", saveResponse),
+                            Ui("close.title"),
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+                        return;
+                    }
+
+                    string response = await _rconManager.SendCommandAsync(
+                        _config.RconHost,
+                        _config.RconPort,
+                        _config.RconPassword,
+                        "quit",
+                        TimeSpan.FromSeconds(10),
+                        allowRetry: true);
+                    SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
+                    if (!RconResponse.IsSuccess(response))
+                    {
+                        MessageBox.Show(
+                            this,
+                            Ui("server.rconStopFailed", response),
+                            Ui("close.title"),
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+                        return;
+                    }
+
                     CancelServerStartedDiscordWatch();
-                    try
-                    {
-                        string response = await _rconManager.SendCommandAsync(
-                            _config.RconHost, _config.RconPort, _config.RconPassword, "quit");
-                        SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
-                        await Task.Delay(5000);
-                    }
-                    catch
-                    {
-                        // fall through to force-kill
-                    }
+                    await Task.Delay(5000);
 
                     foreach (string message in _serverProcessManager.KillServerTree())
                         SendToWeb("server_console", new { line = message });
+
+                    await Task.Delay(2000);
+                    PzServerProcessLookupResult remaining = _serverProcessManager.LookupRunningServer();
+                    if (remaining.Status != PzServerProcessLookupStatus.Missing)
+                    {
+                        MessageBox.Show(
+                            this,
+                            Ui("server.stopUnverified"),
+                            Ui("close.title"),
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+                        return;
+                    }
                 }
                 finally
                 {
                     _userStopInProgress = false;
                 }
             }
+
+            closeManager = true;
         }
-        catch
+        catch (Exception ex)
         {
-            // still attempt to close
+            try
+            {
+                SendToWeb("log", Ui("close.stopFailed", ex.Message));
+            }
+            catch
+            {
+                // ignore
+            }
         }
         finally
         {
-            _allowClose = true;
-            if (IsHandleCreated && !IsDisposed)
-                BeginInvoke(Close);
+            if (closeManager)
+            {
+                _allowClose = true;
+                if (IsHandleCreated && !IsDisposed)
+                    BeginInvoke(Close);
+            }
         }
     }
 }

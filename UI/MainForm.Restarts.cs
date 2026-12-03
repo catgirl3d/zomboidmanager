@@ -105,6 +105,9 @@ public partial class MainForm
         SendToWeb("restart_warnings_saved", new { success = true });
     }
 
+    private bool IsRconConfigured() =>
+        RconSettings.IsConfigured(_config.RconHost, _config.RconPort, _config.RconPassword);
+
     private async Task SendPreRestartAnnouncementAsync(int minutesBefore)
     {
         // Fixed messages per warning checkbox (independent of each other).
@@ -119,7 +122,12 @@ public partial class MainForm
         string escaped = text.Replace("\"", "\\\"");
         string command = $"servermsg \"{escaped}\"";
 
-        SendToWeb("log", Ui("rcon.prefix", command));
+        if (!IsRconConfigured())
+        {
+            SendToWeb("log", Ui("server.rconRequiredRestart"));
+            return;
+        }
+
         // Discord: only the 5-minute warning (10-min / 1-min stay in-game only).
         if (minutesBefore == 5)
         {
@@ -127,13 +135,16 @@ public partial class MainForm
                 DiscordEventCatalog.PreRestartWarning,
                 new Dictionary<string, string> { ["minutes"] = "5" });
         }
+
+        SendToWeb("log", Ui("rcon.prefix", command));
         try
         {
             string response = await _rconManager.SendCommandAsync(
                 _config.RconHost,
                 _config.RconPort,
                 _config.RconPassword,
-                command);
+                command,
+                TimeSpan.FromSeconds(5));
             SendToWeb("log", Ui("scheduler.preAnnounceResponse", minutesBefore, response));
         }
         catch (Exception ex)
@@ -178,36 +189,73 @@ public partial class MainForm
         int port = _config.RconPort;
         string password = _config.RconPassword;
 
+        if (!IsRconConfigured())
+            throw new InvalidOperationException(Ui("server.rconRequiredRestart"));
+
         ct.ThrowIfCancellationRequested();
-        CancelServerStartedDiscordWatch();
-        MarkServerBootStarting();
-        _ = HandleGetServerStatusAsync(includePlayers: false);
-        await NotifyDiscordEventAsync(DiscordEventCatalog.ServerRestarting);
 
         Mirror(Ui("rcon.prefix", "save"));
-        string saveResponse = await _rconManager.SendCommandAsync(host, port, password, "save");
+        string saveResponse = await _rconManager.SendCommandAsync(
+            host,
+            port,
+            password,
+            "save",
+            TimeSpan.FromSeconds(15),
+            allowRetry: true);
         Mirror(Ui("rcon.response", saveResponse));
-        if (string.IsNullOrWhiteSpace(saveResponse)
-            || saveResponse.StartsWith("RCON error", StringComparison.OrdinalIgnoreCase))
+
+        if (!RconResponse.IsSaveConfirmed(saveResponse))
         {
-            throw new InvalidOperationException("RCON save failed: " + saveResponse);
+            string aborted = Ui("restart.saveFailedAbort", saveResponse);
+            Mirror(aborted);
+            throw new InvalidOperationException(aborted);
         }
+
+        CancelServerStartedDiscordWatch();
+        _ = HandleGetServerStatusAsync(includePlayers: false);
+        await NotifyDiscordEventAsync(DiscordEventCatalog.ServerRestarting);
 
         Mirror(Ui("restart.waiting5"));
         await Task.Delay(TimeSpan.FromSeconds(5), ct);
 
         Mirror(Ui("rcon.prefix", "quit"));
-        string quitResponse = await _rconManager.SendCommandAsync(host, port, password, "quit");
+        string quitResponse = await _rconManager.SendCommandAsync(
+            host,
+            port,
+            password,
+            "quit",
+            TimeSpan.FromSeconds(10),
+            allowRetry: true);
         Mirror(Ui("rcon.response", quitResponse));
+
+        if (!RconResponse.IsSuccess(quitResponse))
+            Mirror(Ui("restart.quitRconFailed", quitResponse));
 
         Mirror(Ui("restart.waitingCleanShutdown"));
         await Task.Delay(TimeSpan.FromSeconds(15), CancellationToken.None);
 
-        if (_serverProcessManager.IsPzServerJavaRunning())
+        PzServerProcessLookupResult lookup = _serverProcessManager.LookupRunningServer();
+        if (lookup.Status == PzServerProcessLookupStatus.Indeterminate)
+        {
+            string unverified = Ui("restart.stopUnverified");
+            Mirror(unverified);
+            throw new InvalidOperationException(unverified);
+        }
+
+        if (lookup.Status == PzServerProcessLookupStatus.Found)
         {
             Mirror(Ui("restart.javaKill"));
             foreach (string message in _serverProcessManager.KillServerTree())
                 Mirror(message);
+
+            await Task.Delay(2000);
+            lookup = _serverProcessManager.LookupRunningServer();
+            if (lookup.Status != PzServerProcessLookupStatus.Missing)
+            {
+                string unverified = Ui("restart.stopUnverified");
+                Mirror(unverified);
+                throw new InvalidOperationException(unverified);
+            }
         }
         else
         {
@@ -219,10 +267,28 @@ public partial class MainForm
         Mirror(Ui("restart.startingServer", batPath));
         if (_modUpdateRestartFlow.Phase == ModUpdateRestartPhase.ShuttingDown)
             _modUpdateRestartFlow.NotifyEnteringStartPhase();
-        Process started = _serverProcessManager.StartServer(batPath, embedConsole: true);
+
+        ServerBootOptions bootOptions = BuildServerBootOptions();
+        long launchId = _serverBootMonitor.BeginManagedLaunch(bootOptions);
+        _pendingRestartReadyLaunchId = launchId;
+
+        Process started;
+        try
+        {
+            started = _serverProcessManager.StartServer(
+                batPath,
+                embedConsole: true,
+                launchId: launchId);
+        }
+        catch
+        {
+            _pendingRestartReadyLaunchId = 0;
+            _serverBootMonitor.CancelManagedLaunch();
+            throw;
+        }
+
         Mirror(Ui("restart.serverStarted", started.Id));
         SendToWeb("server_console", new { line = Ui("process.embeddedPid", started.Id) });
-        ArmServerStartedDiscordWatch();
         _lastRestartTime = DateTime.Now;
         if (!string.IsNullOrWhiteSpace(restartReason))
         {
@@ -254,6 +320,16 @@ public partial class MainForm
             return;
         }
 
+        if (!IsRconConfigured())
+        {
+            string blocked = Ui("server.rconRequiredRestart");
+            SendToWeb("log", blocked);
+            SendToWeb("server_console", new { line = blocked });
+            if (reason == RestartReasons.Manual)
+                SendToWeb("server_action_result", new { success = false, message = blocked });
+            return;
+        }
+
         string batPath = Path.Combine(_config.ServerPath ?? string.Empty, _config.StartBat ?? string.Empty);
         if (!File.Exists(batPath))
         {
@@ -262,6 +338,7 @@ public partial class MainForm
         }
 
         _restartInProgress = true;
+        bool releasedEarly = false;
         try
         {
             void Mirror(string text)
@@ -277,16 +354,29 @@ public partial class MainForm
             Mirror(Ui("restart.routineStarted"));
             Mirror(Ui("restart.startFile", batPath));
 
+            bool warningSent = false;
             string oneMinuteCommand = $"servermsg \"{Ui("restart.warning1")}\"";
             Mirror(Ui("rcon.prefix", oneMinuteCommand));
             string msgResponse = await _rconManager.SendCommandAsync(
-                host, port, password, oneMinuteCommand);
+                host,
+                port,
+                password,
+                oneMinuteCommand,
+                TimeSpan.FromSeconds(5));
             Mirror(Ui("rcon.response", msgResponse));
+            warningSent = RconResponse.IsSuccess(msgResponse);
+            if (!warningSent)
+                Mirror(Ui("restart.warningRconUnavailable", msgResponse));
 
-            Mirror(Ui("restart.waiting55"));
-            await Task.Delay(TimeSpan.FromSeconds(55));
+            if (warningSent)
+            {
+                Mirror(Ui("restart.waiting55"));
+                await Task.Delay(TimeSpan.FromSeconds(55));
+            }
 
             await RunCleanSaveQuitStartAsync(batPath, restartReason: reason);
+            _restartInProgress = false;
+            releasedEarly = true;
 
             IReadOnlyList<string> updatedMods = Array.Empty<string>();
             try
@@ -310,7 +400,6 @@ public partial class MainForm
                     new Dictionary<string, string> { ["mods"] = string.Join(", ", updatedMods) });
             }
 
-            Mirror(Ui("restart.routineFinished"));
         }
         catch (Exception ex)
         {
@@ -319,7 +408,8 @@ public partial class MainForm
         }
         finally
         {
-            _restartInProgress = false;
+            if (!releasedEarly)
+                _restartInProgress = false;
         }
     }
 

@@ -21,6 +21,7 @@
   let toastHideTimer = null;
   let toastFadeTimer = null;
   let hasAutoLoadedIni = false;
+  let lastServerStatus = null;
 
   function tr(key) {
     return typeof window.t === "function" ? window.t(key) : key;
@@ -1691,12 +1692,33 @@
   }
 
   window.confirmManualRestart = function confirmManualRestart() {
+    if (lastServerStatus && lastServerStatus.rconConfigured === false) {
+      const message = tr("server.rconRequiredRestart");
+      showToast(message, false, 9000);
+      appendServerConsoleLine(message);
+      return;
+    }
     if (confirm(tr("server.confirmRestart"))) {
       sendToCSharp("manual_restart");
     }
   };
 
+  window.requestStopServer = function requestStopServer() {
+    if (lastServerStatus && lastServerStatus.rconConfigured === false) {
+      const message = tr("server.rconRequiredStop");
+      showToast(message, false, 9000);
+      appendServerConsoleLine(message);
+      return;
+    }
+    appendServerConsoleLine("> stop_server");
+    sendToCSharp("stop_server");
+  };
+
   window.requestStartServer = function requestStartServer() {
+    const startBtn = document.getElementById("btn-server-start");
+    if (startBtn && startBtn.disabled) {
+      return;
+    }
     appendServerConsoleLine("> start_server");
     sendToCSharp("start_server");
   };
@@ -3393,36 +3415,73 @@
     const lastRestartEl = document.getElementById("server-lastrestart-text");
     const sidebarStatus = document.getElementById("sidebar-status");
 
-    const status = String(payload.status || "").toLowerCase();
+    const status = String(payload.status || "").trim().toLowerCase();
+    lastServerStatus = payload;
+    const rconOff = payload.rconConfigured === false;
+    const serverActive = status !== "offline";
+    const warningEl = document.getElementById("server-control-warning");
+    if (warningEl) {
+      warningEl.classList.toggle("hidden", !(serverActive && rconOff));
+    }
+    for (const id of ["btn-server-stop", "btn-server-restart"]) {
+      const button = document.getElementById(id);
+      if (button) {
+        button.title = serverActive && rconOff ? tr("server.rconRequired") : "";
+      }
+    }
+
+    const startBlocked = status === "online" || status === "starting" || status === "unverified";
     const startBtn = document.getElementById("btn-server-start");
     if (startBtn) {
-      startBtn.disabled = false;
-      startBtn.classList.toggle("disabled", false);
+      startBtn.disabled = startBlocked;
+      startBtn.classList.toggle("disabled", startBlocked);
+      startBtn.setAttribute("aria-disabled", startBlocked ? "true" : "false");
       startBtn.title = status === "online"
         ? tr("server.startBlockedOnline")
-        : "";
+        : status === "starting"
+          ? tr("server.startBlockedStarting")
+          : status === "unverified"
+            ? tr("server.startBlockedUnverified")
+            : "";
     }
 
     const label = status === "online"
       ? tr("server.online")
       : status === "starting"
         ? tr("server.starting")
-        : status === "offline"
-          ? tr("server.offline")
-          : (payload.status || "–");
+        : status === "unverified"
+          ? tr("server.unverified")
+          : status === "offline"
+            ? tr("server.offline")
+            : (payload.status || "–");
 
     const sub = status === "online"
       ? tr("server.onlineSub")
       : status === "starting"
         ? tr("server.startingSub")
-        : tr("server.offlineSub");
+        : status === "unverified"
+          ? tr("server.unverifiedSub")
+          : tr("server.offlineSub");
+
+    const statusClass = status === "online"
+      ? "is-online"
+      : status === "starting"
+        ? "is-starting"
+        : status === "unverified"
+          ? "is-unverified"
+          : "is-offline";
+    const dotClass = status === "online"
+      ? "online"
+      : status === "starting"
+        ? "starting"
+        : status === "unverified"
+          ? "unverified"
+          : "offline";
 
     if (statusEl) {
       statusEl.textContent = label;
-      statusEl.classList.remove("is-online", "is-starting", "is-offline");
-      statusEl.classList.add(
-        status === "online" ? "is-online" : status === "starting" ? "is-starting" : "is-offline"
-      );
+      statusEl.classList.remove("is-online", "is-starting", "is-unverified", "is-offline");
+      statusEl.classList.add(statusClass);
       statusEl.style.color = "";
     }
 
@@ -3431,14 +3490,13 @@
     }
 
     if (statusDot) {
-      statusDot.classList.remove("online", "offline", "starting");
-      statusDot.classList.add(
-        status === "online" ? "online" : status === "starting" ? "starting" : "offline"
-      );
+      statusDot.classList.remove("online", "offline", "starting", "unverified");
+      statusDot.classList.add(dotClass);
     }
 
     if (addressEl) {
-      addressEl.textContent = payload.address || "–";
+      addressEl.textContent = payload.address
+        || (payload.rconAddress ? `RCON ${payload.rconAddress}` : "–");
     }
 
     if (playersEl) {
@@ -3470,7 +3528,9 @@
       ? tr("nav.online")
       : status === "starting"
         ? tr("nav.starting")
-        : tr("nav.offline");
+        : status === "unverified"
+          ? tr("nav.unverified")
+          : tr("nav.offline");
 
     if (sidebarStatus) {
       const text = sidebarStatus.querySelector(".status-text");
@@ -3483,10 +3543,8 @@
 
     const sidebarDot = document.getElementById("sidebar-status-dot");
     if (sidebarDot) {
-      sidebarDot.classList.remove("online", "offline", "starting");
-      sidebarDot.classList.add(
-        status === "online" ? "online" : status === "starting" ? "starting" : "offline"
-      );
+      sidebarDot.classList.remove("online", "offline", "starting", "unverified");
+      sidebarDot.classList.add(dotClass);
     }
   }
 
