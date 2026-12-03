@@ -22,6 +22,7 @@
   let toastFadeTimer = null;
   let hasAutoLoadedIni = false;
   let lastServerStatus = null;
+  let steamCmdUpdateActive = false;
 
   function tr(key) {
     return typeof window.t === "function" ? window.t(key) : key;
@@ -3400,6 +3401,60 @@
     setupModMappingControls();
   }
 
+  function applyServerControlState() {
+    const status = String(lastServerStatus?.status || "").trim().toLowerCase();
+    const rconOff = lastServerStatus?.rconConfigured === false;
+    const serverActive = status !== "offline";
+
+    const startBlocked = steamCmdUpdateActive
+      || status === "online"
+      || status === "starting"
+      || status === "unverified";
+    const startBtn = document.getElementById("btn-server-start");
+    if (startBtn) {
+      startBtn.disabled = startBlocked;
+      startBtn.classList.toggle("disabled", startBlocked);
+      startBtn.setAttribute("aria-disabled", startBlocked ? "true" : "false");
+      startBtn.title = steamCmdUpdateActive
+        ? tr("steamcmd.busy")
+        : status === "online"
+          ? tr("server.startBlockedOnline")
+          : status === "starting"
+            ? tr("server.startBlockedStarting")
+            : status === "unverified"
+              ? tr("server.startBlockedUnverified")
+              : "";
+    }
+
+    const stopBtn = document.getElementById("btn-server-stop");
+    if (stopBtn) {
+      stopBtn.disabled = steamCmdUpdateActive;
+      stopBtn.classList.toggle("disabled", steamCmdUpdateActive);
+      stopBtn.title = steamCmdUpdateActive
+        ? tr("steamcmd.busy")
+        : serverActive && rconOff ? tr("server.rconRequired") : "";
+    }
+
+    const restartBtn = document.getElementById("btn-server-restart");
+    if (restartBtn) {
+      restartBtn.disabled = steamCmdUpdateActive;
+      restartBtn.classList.toggle("disabled", steamCmdUpdateActive);
+      restartBtn.setAttribute("aria-disabled", steamCmdUpdateActive ? "true" : "false");
+      restartBtn.title = steamCmdUpdateActive
+        ? tr("steamcmd.busy")
+        : serverActive && rconOff ? tr("server.rconRequired") : "";
+    }
+
+    for (const id of ["mod-restart-now", "mod-restart-schedule"]) {
+      const button = document.getElementById(id);
+      if (button) {
+        button.disabled = steamCmdUpdateActive;
+        button.classList.toggle("disabled", steamCmdUpdateActive);
+        button.title = steamCmdUpdateActive ? tr("steamcmd.busy") : "";
+      }
+    }
+  }
+
   function applyServerStatus(payload) {
     if (!payload) {
       return;
@@ -3423,27 +3478,7 @@
     if (warningEl) {
       warningEl.classList.toggle("hidden", !(serverActive && rconOff));
     }
-    for (const id of ["btn-server-stop", "btn-server-restart"]) {
-      const button = document.getElementById(id);
-      if (button) {
-        button.title = serverActive && rconOff ? tr("server.rconRequired") : "";
-      }
-    }
-
-    const startBlocked = status === "online" || status === "starting" || status === "unverified";
-    const startBtn = document.getElementById("btn-server-start");
-    if (startBtn) {
-      startBtn.disabled = startBlocked;
-      startBtn.classList.toggle("disabled", startBlocked);
-      startBtn.setAttribute("aria-disabled", startBlocked ? "true" : "false");
-      startBtn.title = status === "online"
-        ? tr("server.startBlockedOnline")
-        : status === "starting"
-          ? tr("server.startBlockedStarting")
-          : status === "unverified"
-            ? tr("server.startBlockedUnverified")
-            : "";
-    }
+    applyServerControlState();
 
     const label = status === "online"
       ? tr("server.online")
@@ -3649,7 +3684,9 @@
   function handleCSharpSteamcmdUpdateStatus(message) {
     const active = Boolean(message.payload?.active);
     const label = message.payload?.label || "";
+    steamCmdUpdateActive = active;
     setSteamCmdProgressModal(active, label);
+    applyServerControlState();
     return;
   }
 

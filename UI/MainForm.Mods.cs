@@ -325,9 +325,9 @@ public partial class MainForm
 
     private async Task HandleModUpdateRestartNowAsync()
     {
-        if (_restartInProgress || _modUpdateRestartFlow.IsActive)
+        if (IsServerMaintenanceActive)
         {
-            SendToWeb("log", Ui("restart.inProgress"));
+            SendToWeb("log", ResolveMaintenanceBlockMessage("restart.inProgress"));
             PushModUpdateRestartStatus();
             return;
         }
@@ -357,9 +357,9 @@ public partial class MainForm
         }
 
         minutes = Math.Clamp(minutes, 1, 240);
-        if (_restartInProgress || _modUpdateRestartFlow.IsActive)
+        if (IsServerMaintenanceActive)
         {
-            SendToWeb("log", Ui("restart.cannotSchedule"));
+            SendToWeb("log", ResolveMaintenanceBlockMessage("restart.cannotSchedule"));
             PushModUpdateRestartStatus();
             return;
         }
@@ -428,9 +428,9 @@ public partial class MainForm
             bool auto = _config.ModUpdateAutoRestart?.Enabled == true;
             if (auto)
             {
-                if (_restartInProgress || _modUpdateRestartFlow.IsActive)
+                if (IsServerMaintenanceActive)
                 {
-                    SendToWeb("log", Ui("mods.restartInProgress"));
+                    SendToWeb("log", ResolveMaintenanceBlockMessage("mods.restartInProgress"));
                     await NotifyDiscordEventAsync(
                         DiscordEventCatalog.ModsUpdated,
                         new Dictionary<string, string> { ["mods"] = joined });
@@ -484,9 +484,9 @@ public partial class MainForm
             return;
         }
 
-        if (_restartInProgress)
+        if (IsServerMaintenanceActive)
         {
-            SendToWeb("log", Ui("mods.restartAbortedInProgress"));
+            SendToWeb("log", ResolveMaintenanceBlockMessage("mods.restartAbortedInProgress"));
             return;
         }
 
