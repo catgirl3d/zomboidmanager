@@ -16,7 +16,7 @@ public class ServerBootMonitorTests
         public ServerBootOptions Options;
         public ServerBootMonitor Monitor;
         public List<ServerBootSnapshot> Changes = new();
-        public List<int> Exited = new();
+        public List<(int Pid, long LaunchId)> Exited = new();
 
         public Harness(bool withProcess = true)
         {
@@ -57,7 +57,7 @@ public class ServerBootMonitorTests
                 });
 
             Monitor.Changed += snapshot => Changes.Add(snapshot);
-            Monitor.ProcessExited += pid => Exited.Add(pid);
+            Monitor.ProcessExited += (pid, launchId) => Exited.Add((pid, launchId));
         }
 
         public string WriteLog(string content, string name = "2026-12-02_16-52_DebugLog-server.txt")
@@ -214,7 +214,7 @@ public class ServerBootMonitorTests
     {
         var harness = new Harness();
         harness.Rcon = RconProbeOutcome.Success;
-        harness.Monitor.BeginManagedLaunch(harness.Options);
+        long launchId = harness.Monitor.BeginManagedLaunch(harness.Options);
         await harness.Monitor.EvaluateAsync();
         Assert.Equal(ServerBootState.Online, harness.Monitor.Snapshot.State);
 
@@ -223,7 +223,9 @@ public class ServerBootMonitorTests
         await harness.Monitor.EvaluateAsync();
 
         Assert.Equal(ServerBootState.Offline, harness.Monitor.Snapshot.State);
-        Assert.Equal(new[] { 4242 }, harness.Exited);
+        (int Pid, long LaunchId) exit = Assert.Single(harness.Exited);
+        Assert.Equal(4242, exit.Pid);
+        Assert.Equal(launchId, exit.LaunchId);
     }
 
     [Fact]

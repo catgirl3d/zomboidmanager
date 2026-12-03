@@ -14,6 +14,7 @@
 - **Portable data folders** — Log Viewer and backups now find `<ServerPath>\Zomboid` when the Zomboid data path is not configured
 - **Explicit data path** — a configured Zomboid data folder is no longer silently replaced by a fallback when it is temporarily unavailable
 - **Server address** — the dashboard shows the game address when it can be read from the INI and labels the RCON endpoint explicitly otherwise
+- **Stale updates** — late status and process-exit events from a previous launch no longer trigger false Discord notices or crash records
 - **Discord restart notice** — sent only once per confirmed launch, never on a stale or unverified signal
 
 ## v1.1.0

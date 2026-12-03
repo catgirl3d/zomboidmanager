@@ -21,9 +21,8 @@ public partial class MainForm
                 // never crash host from console piping
             }
         };
-        _serverProcessManager.ProcessExited += () =>
+        _serverProcessManager.ProcessExited += (pid, launchId) =>
         {
-            long launchId = _serverBootMonitor.Snapshot.LaunchId;
             _ = HandleManagedConsoleExitedAsync(launchId);
         };
     }
@@ -59,7 +58,7 @@ public partial class MainForm
                 && !_steamCmdUpdateInFlight
                 && !_modUpdateRestartFlow.IsActive)
             {
-                _statsCollector.NotifyUnexpectedExit();
+                NotifyUnexpectedExitOnce(launchId);
             }
 
             await HandleGetServerStatusAsync(includePlayers: false);
@@ -120,12 +119,15 @@ public partial class MainForm
 
             SendToWeb("server_console", new { line = Ui("server.starting", batPath) });
             ServerBootOptions bootOptions = BuildServerBootOptions();
-            _serverBootMonitor.BeginManagedLaunch(bootOptions);
+            long launchId = _serverBootMonitor.BeginManagedLaunch(bootOptions);
 
             Process process;
             try
             {
-                process = _serverProcessManager.StartServer(batPath, embedConsole: true);
+                process = _serverProcessManager.StartServer(
+                    batPath,
+                    embedConsole: true,
+                    launchId: launchId);
             }
             catch
             {
@@ -428,17 +430,24 @@ public partial class MainForm
                 return;
             }
 
+            ServerBootSnapshot current = _serverBootMonitor.Snapshot;
+            if (current.LaunchId != snapshot.LaunchId
+                || current.IsManagedLaunch != snapshot.IsManagedLaunch)
+            {
+                return;
+            }
+
             _ = HandleGetServerStatusAsync(includePlayers: false);
 
             ServerBootState previousState = _lastBootState;
-            _lastBootState = snapshot.State;
+            _lastBootState = current.State;
 
-            if (snapshot.State == ServerBootState.Unverified
+            if (current.State == ServerBootState.Unverified
                 && previousState == ServerBootState.Starting
                 && !_userStopInProgress
                 && !_restartInProgress)
             {
-                string paths = string.Join(", ", snapshot.CheckedPaths);
+                string paths = string.Join(", ", current.CheckedPaths);
                 string line = string.IsNullOrWhiteSpace(paths)
                     ? Ui("server.readinessUnverifiedNoLogs")
                     : Ui("server.readinessUnverified", paths);
@@ -446,11 +455,11 @@ public partial class MainForm
                 SendToWeb("log", line);
             }
 
-            if (snapshot.State == ServerBootState.Online
-                && snapshot.IsManagedLaunch
-                && snapshot.LaunchId != _lastDiscordReadyLaunchId)
+            if (current.State == ServerBootState.Online
+                && current.IsManagedLaunch
+                && current.LaunchId != _lastDiscordReadyLaunchId)
             {
-                _lastDiscordReadyLaunchId = snapshot.LaunchId;
+                _lastDiscordReadyLaunchId = current.LaunchId;
                 _ = NotifyDiscordEventAsync(DiscordEventCatalog.ServerRestarted);
             }
         }
@@ -460,7 +469,7 @@ public partial class MainForm
         }
     }
 
-    private void OnServerBootProcessExited(int pid)
+    private void OnServerBootProcessExited(int pid, long launchId)
     {
         try
         {
@@ -468,17 +477,23 @@ public partial class MainForm
                 return;
             if (InvokeRequired)
             {
-                BeginInvoke(new Action(() => OnServerBootProcessExited(pid)));
+                BeginInvoke(new Action(() => OnServerBootProcessExited(pid, launchId)));
                 return;
             }
 
-            if (_serverBootMonitor.Snapshot.IsManagedLaunch
+            ServerBootSnapshot current = _serverBootMonitor.Snapshot;
+            if (current.LaunchId != launchId)
+                return;
+            if (current.ProcessId.HasValue && current.ProcessId.Value != pid)
+                return;
+
+            if (current.IsManagedLaunch
                 && !_restartInProgress
                 && !_userStopInProgress
                 && !_steamCmdUpdateInFlight
                 && !_modUpdateRestartFlow.IsActive)
             {
-                _statsCollector.NotifyUnexpectedExit();
+                NotifyUnexpectedExitOnce(launchId);
             }
             _ = HandleGetServerStatusAsync(includePlayers: false);
         }
@@ -486,6 +501,17 @@ public partial class MainForm
         {
             // ignore
         }
+    }
+
+    private void NotifyUnexpectedExitOnce(long launchId)
+    {
+        if (launchId > 0
+            && Interlocked.Exchange(ref _lastUnexpectedExitLaunchId, launchId) == launchId)
+        {
+            return;
+        }
+
+        _statsCollector.NotifyUnexpectedExit();
     }
 
     private static string BootStateToStatus(ServerBootState state) => state switch
@@ -779,6 +805,18 @@ public partial class MainForm
             catch
             {
                 players = "–";
+            }
+        }
+
+        ServerBootSnapshot latestBoot = _serverBootMonitor.Snapshot;
+        string latestStatus = BootStateToStatus(latestBoot.State);
+        if (!string.Equals(latestStatus, status, StringComparison.Ordinal))
+        {
+            status = latestStatus;
+            if (!string.Equals(status, "online", StringComparison.Ordinal))
+            {
+                players = "–";
+                playerCount = 0;
             }
         }
 

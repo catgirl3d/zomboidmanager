@@ -44,6 +44,7 @@ public partial class MainForm : Form
     private readonly Stopwatch _startupWatch = Stopwatch.StartNew();
     private ServerBootMonitor _serverBootMonitor = null!;
     private long _lastDiscordReadyLaunchId;
+    private long _lastUnexpectedExitLaunchId;
     private ServerBootState _lastBootState = ServerBootState.Offline;
 
     private AppConfig _config;

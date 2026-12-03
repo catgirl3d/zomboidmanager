@@ -14,7 +14,7 @@ public class ServerProcessManager
     private readonly Dictionary<int, (DateTime StartedUtc, string? CommandLine)> _commandLineCache = new();
 
     public event Action<string>? LogReceived;
-    public event Action? ProcessExited;
+    public event Action<int, long>? ProcessExited;
 
     public bool IsManagedProcessRunning
     {
@@ -167,7 +167,7 @@ public class ServerProcessManager
         return commandLine;
     }
 
-    public Process StartServer(string batFilePath, bool embedConsole = true)
+    public Process StartServer(string batFilePath, bool embedConsole = true, long launchId = 0)
     {
         if (!File.Exists(batFilePath))
             throw new FileNotFoundException($"Start file not found: {batFilePath}", batFilePath);
@@ -221,7 +221,7 @@ public class ServerProcessManager
                     return;
 
                 LogReceived?.Invoke("[server console process exited]");
-                ProcessExited?.Invoke();
+                ProcessExited?.Invoke(process.Id, launchId);
             }
             catch (Exception ex)
             {

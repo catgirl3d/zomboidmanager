@@ -110,7 +110,7 @@ public sealed class ServerBootMonitor : IDisposable
     }
 
     public event Action<ServerBootSnapshot>? Changed;
-    public event Action<int>? ProcessExited;
+    public event Action<int, long>? ProcessExited;
 
     public ServerBootSnapshot Snapshot
     {
@@ -463,7 +463,7 @@ public sealed class ServerBootMonitor : IDisposable
             }
 
             if (exitedPid.HasValue)
-                RaiseProcessExited(exitedPid.Value);
+                RaiseProcessExited(exitedPid.Value, launchId);
             if (!SnapshotsEqual(before, current))
                 RaiseChanged(current);
         }
@@ -628,14 +628,14 @@ public sealed class ServerBootMonitor : IDisposable
         }
     }
 
-    private void RaiseProcessExited(int pid)
+    private void RaiseProcessExited(int pid, long launchId)
     {
         Delegate[] handlers = ProcessExited?.GetInvocationList() ?? Array.Empty<Delegate>();
         foreach (Delegate handler in handlers)
         {
             try
             {
-                ((Action<int>)handler)(pid);
+                ((Action<int, long>)handler)(pid, launchId);
             }
             catch
             {

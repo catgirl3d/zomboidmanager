@@ -220,12 +220,15 @@ public partial class MainForm
             _modUpdateRestartFlow.NotifyEnteringStartPhase();
 
         ServerBootOptions bootOptions = BuildServerBootOptions();
-        _serverBootMonitor.BeginManagedLaunch(bootOptions);
+        long launchId = _serverBootMonitor.BeginManagedLaunch(bootOptions);
 
         Process started;
         try
         {
-            started = _serverProcessManager.StartServer(batPath, embedConsole: true);
+            started = _serverProcessManager.StartServer(
+                batPath,
+                embedConsole: true,
+                launchId: launchId);
         }
         catch
         {
@@ -274,6 +277,7 @@ public partial class MainForm
         }
 
         _restartInProgress = true;
+        bool releasedEarly = false;
         try
         {
             void Mirror(string text)
@@ -299,6 +303,8 @@ public partial class MainForm
             await Task.Delay(TimeSpan.FromSeconds(55));
 
             await RunCleanSaveQuitStartAsync(batPath, restartReason: reason);
+            _restartInProgress = false;
+            releasedEarly = true;
 
             IReadOnlyList<string> updatedMods = Array.Empty<string>();
             try
@@ -331,7 +337,8 @@ public partial class MainForm
         }
         finally
         {
-            _restartInProgress = false;
+            if (!releasedEarly)
+                _restartInProgress = false;
         }
     }
 
