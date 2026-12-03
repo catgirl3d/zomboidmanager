@@ -1697,6 +1697,10 @@
   };
 
   window.requestStartServer = function requestStartServer() {
+    const startBtn = document.getElementById("btn-server-start");
+    if (startBtn && startBtn.disabled) {
+      return;
+    }
     appendServerConsoleLine("> start_server");
     sendToCSharp("start_server");
   };
@@ -3394,13 +3398,18 @@
     const sidebarStatus = document.getElementById("sidebar-status");
 
     const status = String(payload.status || "").toLowerCase();
+    const startBlocked = status === "online" || status === "starting" || status === "unverified";
     const startBtn = document.getElementById("btn-server-start");
     if (startBtn) {
-      startBtn.disabled = false;
-      startBtn.classList.toggle("disabled", false);
+      startBtn.disabled = startBlocked;
+      startBtn.classList.toggle("disabled", startBlocked);
       startBtn.title = status === "online"
         ? tr("server.startBlockedOnline")
-        : "";
+        : status === "starting"
+          ? tr("server.startBlockedStarting")
+          : status === "unverified"
+            ? tr("server.startBlockedUnverified")
+            : "";
     }
 
     const label = status === "online"

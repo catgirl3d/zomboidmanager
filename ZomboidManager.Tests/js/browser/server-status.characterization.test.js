@@ -51,6 +51,18 @@ describe("server status characterization", () => {
       await app.page.locator("#dash-status-dot").evaluate((el) => el.classList.contains("unverified")),
       true
     );
+    assert.equal(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.disabled),
+      true
+    );
+    assert.equal(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.classList.contains("disabled")),
+      true
+    );
+    assert.notEqual(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.title),
+      ""
+    );
   });
 
   test("renders the game address when the backend provides one", async () => {
@@ -61,5 +73,72 @@ describe("server status characterization", () => {
 
     assert.equal(await app.text("#server-status-text"), "Online");
     assert.equal(await app.text("#server-address-text"), "play.example.com:16261");
+    assert.equal(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.disabled),
+      true
+    );
+  });
+
+  test("disables Start while the server is starting", async () => {
+    await app.send(statusPayload({ status: "starting" }));
+
+    assert.equal(await app.text("#server-status-text"), "Server is starting");
+    assert.equal(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.disabled),
+      true
+    );
+    assert.notEqual(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.title),
+      ""
+    );
+  });
+
+  test("re-enables Start after online transitions to offline", async () => {
+    await app.send(statusPayload({ status: "online", address: "play.example.com:16261" }));
+    assert.equal(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.disabled),
+      true
+    );
+
+    await app.send(statusPayload({ status: "offline" }));
+
+    assert.equal(await app.text("#server-status-text"), "Offline");
+    assert.equal(await app.text("#server-address-text"), "RCON 127.0.0.1:27015");
+    assert.equal(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.disabled),
+      false
+    );
+    assert.equal(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.classList.contains("disabled")),
+      false
+    );
+    assert.equal(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.title),
+      ""
+    );
+  });
+
+  test("does not send start_server while Start is disabled", async () => {
+    await app.send(statusPayload());
+    assert.equal(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.disabled),
+      true
+    );
+    await app.clearSent();
+
+    await app.page.evaluate(() => window.requestStartServer());
+
+    const sent = await app.sent();
+    assert.equal(sent.some((message) => message.action === "start_server"), false);
+  });
+
+  test("sends start_server when Start is enabled", async () => {
+    await app.send(statusPayload({ status: "offline" }));
+    await app.clearSent();
+
+    await app.page.evaluate(() => window.requestStartServer());
+
+    const sent = await app.sent();
+    assert.equal(sent.some((message) => message.action === "start_server"), true);
   });
 });
