@@ -11,6 +11,7 @@
     "nav.online": "Server Online",
     "nav.offline": "Server Offline",
     "nav.starting": "Server is starting",
+    "nav.unverified": "Server running (unverified)",
 
     "title.server": "Server",
     "title.stats": "Statistics",
@@ -41,6 +42,8 @@
     "server.onlineSub": "Everything is running smoothly.",
     "server.offlineSub": "Server is not running.",
     "server.startingSub": "Waiting for the server to finish loading…",
+    "server.unverified": "Server running",
+    "server.unverifiedSub": "The server process is running, but readiness could not be confirmed.",
     "server.showPlayers": "Show Players",
     "server.playersModalTitle": "Connected players",
     "server.playersLabel": "Players",
@@ -519,6 +522,7 @@
     "nav.online": "Server Online",
     "nav.offline": "Server Offline",
     "nav.starting": "Server startet",
+    "nav.unverified": "Server läuft (unbestätigt)",
 
     "title.server": "Server",
     "title.stats": "Statistik",
@@ -549,6 +553,8 @@
     "server.onlineSub": "Alles läuft rund.",
     "server.offlineSub": "Server läuft nicht.",
     "server.startingSub": "Warte, bis der Server fertig geladen hat…",
+    "server.unverified": "Server läuft",
+    "server.unverifiedSub": "Der Serverprozess läuft, aber die Bereitschaft konnte nicht bestätigt werden.",
     "server.showPlayers": "Spieler anzeigen",
     "server.playersModalTitle": "Verbundene Spieler",
     "server.playersLabel": "Spieler",

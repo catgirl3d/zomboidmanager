@@ -180,7 +180,6 @@ public partial class MainForm
 
         ct.ThrowIfCancellationRequested();
         CancelServerStartedDiscordWatch();
-        MarkServerBootStarting();
         _ = HandleGetServerStatusAsync(includePlayers: false);
         await NotifyDiscordEventAsync(DiscordEventCatalog.ServerRestarting);
 
@@ -219,10 +218,23 @@ public partial class MainForm
         Mirror(Ui("restart.startingServer", batPath));
         if (_modUpdateRestartFlow.Phase == ModUpdateRestartPhase.ShuttingDown)
             _modUpdateRestartFlow.NotifyEnteringStartPhase();
-        Process started = _serverProcessManager.StartServer(batPath, embedConsole: true);
+
+        ServerBootOptions bootOptions = BuildServerBootOptions();
+        _serverBootMonitor.BeginManagedLaunch(bootOptions);
+
+        Process started;
+        try
+        {
+            started = _serverProcessManager.StartServer(batPath, embedConsole: true);
+        }
+        catch
+        {
+            _serverBootMonitor.CancelManagedLaunch();
+            throw;
+        }
+
         Mirror(Ui("restart.serverStarted", started.Id));
         SendToWeb("server_console", new { line = Ui("process.embeddedPid", started.Id) });
-        ArmServerStartedDiscordWatch();
         _lastRestartTime = DateTime.Now;
         if (!string.IsNullOrWhiteSpace(restartReason))
         {

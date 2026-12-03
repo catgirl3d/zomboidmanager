@@ -88,7 +88,12 @@ public static class AppLocalizer
             ["server.startedMarkerTimeout"] =
                 "Timed out waiting for *** SERVER STARTED *** (20 min) — server may have failed to finish booting.",
             ["server.startedMarkerWatchFailed"] = "Server-start watch failed: {0}",
+            ["server.readinessUnverified"] =
+                "Server readiness was not confirmed. Checked logs: {0}",
+            ["server.readinessUnverifiedNoLogs"] =
+                "Server readiness was not confirmed; no log files were found.",
             ["server.processExited"] = "[server process exited]",
+            ["server.consoleExited"] = "[server console closed; Java process is still running]",
             ["server.noRestartYet"] = "No restart in this session yet",
 
             // RCON
@@ -319,7 +324,12 @@ public static class AppLocalizer
             ["server.startedMarkerTimeout"] =
                 "Timeout beim Warten auf *** SERVER STARTED *** (20 Min.) — Server-Start möglicherweise fehlgeschlagen.",
             ["server.startedMarkerWatchFailed"] = "Server-Start-Überwachung fehlgeschlagen: {0}",
+            ["server.readinessUnverified"] =
+                "Server-Bereitschaft nicht bestätigt. Geprüfte Logs: {0}",
+            ["server.readinessUnverifiedNoLogs"] =
+                "Server-Bereitschaft nicht bestätigt; keine Logdateien gefunden.",
             ["server.processExited"] = "[Server-Prozess beendet]",
+            ["server.consoleExited"] = "[Server-Konsole geschlossen; Java-Prozess läuft weiter]",
             ["server.noRestartYet"] = "Noch kein Neustart in dieser Sitzung",
 
             ["rcon.noResponse"] = "Keine Antwort vom Server.",

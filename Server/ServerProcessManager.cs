@@ -11,6 +11,7 @@ public class ServerProcessManager
     private string? _lastStartBatPath;
     private readonly HashSet<int> _launchedConsolePids = new();
     private readonly object _sync = new();
+    private readonly Dictionary<int, (DateTime StartedUtc, string? CommandLine)> _commandLineCache = new();
 
     public event Action<string>? LogReceived;
     public event Action? ProcessExited;
@@ -38,15 +39,132 @@ public class ServerProcessManager
     }
 
     /// <summary>True when at least one Java process looks like a Project Zomboid dedicated server.</summary>
-    public bool IsPzServerJavaRunning()
+    public bool IsPzServerJavaRunning() => LookupRunningServer().Process is not null;
+
+    /// <summary>
+    /// Returns the target PZ Java process without treating the launcher cmd.exe as the server.
+    /// When launchedAfterUtc is supplied, older processes are ignored so a stale PID cannot
+    /// keep a new launch in the wrong state. An inspection failure is reported as
+    /// Indeterminate, not as a confirmed absence.
+    /// </summary>
+    public PzServerProcessLookupResult LookupRunningServer(DateTime? launchedAfterUtc = null)
     {
-        foreach (Process java in EnumeratePzServerJavaProcesses())
+        string? serverDir;
+        string? batPath;
+        lock (_sync)
         {
-            java.Dispose();
-            return true;
+            serverDir = _serverWorkingDirectory;
+            batPath = _lastStartBatPath;
         }
 
-        return false;
+        PzServerProcessInfo? newest = null;
+        bool inspectionFailed = false;
+
+        foreach (string processName in new[] { "java", "javaw" })
+        {
+            Process[] processes;
+            try
+            {
+                processes = Process.GetProcessesByName(processName);
+            }
+            catch
+            {
+                inspectionFailed = true;
+                continue;
+            }
+
+            foreach (Process javaProcess in processes)
+            {
+                try
+                {
+                    bool isPzServer = TryClassifyPzServerJavaProcess(
+                        javaProcess,
+                        serverDir,
+                        batPath,
+                        out bool processInspectionFailed);
+                    if (processInspectionFailed)
+                        inspectionFailed = true;
+                    if (!isPzServer)
+                        continue;
+
+                    DateTime startedUtc = TryGetStartTimeUtc(javaProcess);
+                    if (launchedAfterUtc.HasValue)
+                    {
+                        if (startedUtc == DateTime.MinValue)
+                        {
+                            inspectionFailed = true;
+                            continue;
+                        }
+
+                        if (startedUtc < launchedAfterUtc.Value.AddSeconds(-10))
+                            continue;
+                    }
+
+                    string? commandLine = TryGetCachedCommandLine(javaProcess.Id, startedUtc);
+                    var candidate = new PzServerProcessInfo(javaProcess.Id, startedUtc, commandLine);
+                    if (newest is null
+                        || newest.StartedUtc == DateTime.MinValue
+                        || (candidate.StartedUtc != DateTime.MinValue
+                            && candidate.StartedUtc > newest.StartedUtc))
+                    {
+                        newest = candidate;
+                    }
+                }
+                catch
+                {
+                    inspectionFailed = true;
+                }
+                finally
+                {
+                    javaProcess.Dispose();
+                }
+            }
+        }
+
+        if (newest is not null)
+            return PzServerProcessLookupResult.FromProcess(newest);
+
+        return inspectionFailed
+            ? PzServerProcessLookupResult.Indeterminate
+            : PzServerProcessLookupResult.Missing;
+    }
+
+    private static DateTime TryGetStartTimeUtc(Process process)
+    {
+        try
+        {
+            return process.StartTime.ToUniversalTime();
+        }
+        catch
+        {
+            return DateTime.MinValue;
+        }
+    }
+
+    private string? TryGetCachedCommandLine(int pid, DateTime startedUtc)
+    {
+        lock (_sync)
+        {
+            if (_commandLineCache.TryGetValue(pid, out var cached)
+                && cached.StartedUtc == startedUtc)
+            {
+                return cached.CommandLine;
+            }
+        }
+
+        string? commandLine = TryGetWmicField(pid, "CommandLine", out bool failed);
+
+        if (failed || commandLine is null)
+            return commandLine;
+
+        lock (_sync)
+        {
+            if (_commandLineCache.Count > 64)
+                _commandLineCache.Clear();
+            _commandLineCache[pid] = (startedUtc, commandLine);
+        }
+
+        return commandLine;
     }
 
     public Process StartServer(string batFilePath, bool embedConsole = true)
@@ -316,8 +434,16 @@ public class ServerProcessManager
         }
     }
 
-    internal static bool IsPzServerJavaProcess(Process process, string? serverDir, string? batPath)
+    internal static bool IsPzServerJavaProcess(Process process, string? serverDir, string? batPath) =>
+        TryClassifyPzServerJavaProcess(process, serverDir, batPath, out _);
+
+    internal static bool TryClassifyPzServerJavaProcess(
+        Process process,
+        string? serverDir,
+        string? batPath,
+        out bool inspectionFailed)
     {
+        inspectionFailed = false;
         string? imagePath = null;
         try
         {
@@ -331,12 +457,18 @@ public class ServerProcessManager
         if (LooksLikePzServerPath(imagePath, serverDir))
             return true;
 
-        string? commandLine = TryGetWmicField(process.Id, "CommandLine");
+        string? commandLine = TryGetWmicField(process.Id, "CommandLine", out bool commandLineFailed);
         if (LooksLikePzServerCommandLine(commandLine, serverDir, batPath))
             return true;
 
         string? executablePath = TryGetWmicField(process.Id, "ExecutablePath");
-        return LooksLikePzServerPath(executablePath, serverDir);
+        if (LooksLikePzServerPath(executablePath, serverDir))
+            return true;
+
+        // A successful command-line query is enough to rule this process out.
+        // Only when that query itself failed do we have to admit uncertainty.
+        inspectionFailed = commandLineFailed;
+        return false;
     }
 
     private static bool LooksLikePzServerPath(string? path, string? serverDir)
@@ -419,8 +551,12 @@ public class ServerProcessManager
         || value.Contains("Project Zomboid", StringComparison.OrdinalIgnoreCase)
         || value.Contains("ZomboidDedicatedServer", StringComparison.OrdinalIgnoreCase);
 
-    private static string? TryGetWmicField(int pid, string fieldName)
+    private static string? TryGetWmicField(int pid, string fieldName) =>
+        TryGetWmicField(pid, fieldName, out _);
+
+    private static string? TryGetWmicField(int pid, string fieldName, out bool failed)
     {
+        failed = false;
         try
         {
             var psi = new ProcessStartInfo
@@ -436,12 +572,24 @@ public class ServerProcessManager
 
             using Process? probe = Process.Start(psi);
             if (probe is null)
+            {
+                failed = true;
                 return null;
+            }
 
             string output = probe.StandardOutput.ReadToEnd();
-            probe.WaitForExit(3000);
-            if (probe.ExitCode != 0 && string.IsNullOrWhiteSpace(output))
+            if (!probe.WaitForExit(3000))
+            {
+                failed = true;
+                try { probe.Kill(); } catch { /* best effort */ }
                 return null;
+            }
+
+            if (probe.ExitCode != 0 && string.IsNullOrWhiteSpace(output))
+            {
+                failed = true;
+                return null;
+            }
 
             Regex regex = new(
                 $"^{Regex.Escape(fieldName)}=(.*)$",
@@ -455,6 +603,7 @@ public class ServerProcessManager
         }
         catch
         {
+            failed = true;
             return null;
         }
     }

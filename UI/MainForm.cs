@@ -42,12 +42,9 @@ public partial class MainForm : Form
     private bool _modUpdateCheckInFlight;
     private bool _userStopInProgress;
     private readonly Stopwatch _startupWatch = Stopwatch.StartNew();
-    private ServerStartupWatcher? _serverStartupWatcher;
-    private CancellationTokenSource? _serverStartupWatchCts;
-    /// <summary>True while waiting for *** SERVER STARTED *** after a manager-launched boot.</summary>
-    private bool _awaitingServerReady;
-    /// <summary>True after the SERVER STARTED log marker was seen for the current boot.</summary>
-    private bool _serverReadyConfirmed;
+    private ServerBootMonitor _serverBootMonitor = null!;
+    private long _lastDiscordReadyLaunchId;
+    private ServerBootState _lastBootState = ServerBootState.Offline;
 
     private AppConfig _config;
     private string Ui(string key) => AppLocalizer.Get(_config.UiLanguage, key);
@@ -121,6 +118,13 @@ public partial class MainForm : Form
         ApplyAppIcon();
 
         _serverProcessManager.SetServerContext(_config.ServerPath, _config.StartBat);
+        _serverBootMonitor = new ServerBootMonitor(
+            BuildServerBootOptions(),
+            () => DateTime.UtcNow,
+            launchedAfterUtc => _serverProcessManager.LookupRunningServer(launchedAfterUtc),
+            ProbeServerReadinessAsync);
+        _serverBootMonitor.Changed += OnServerBootSnapshotChanged;
+        _serverBootMonitor.ProcessExited += OnServerBootProcessExited;
         _webView = new WebView2
         {
             Dock = DockStyle.Fill
@@ -207,6 +211,7 @@ public partial class MainForm : Form
 
         StartSchedulerHeartbeat();
         _statsCollector.Start();
+        _serverBootMonitor.Start();
 
         Debug.WriteLine(
             $"[startup] deferred services started at {_startupWatch.ElapsedMilliseconds} ms " +
@@ -740,6 +745,7 @@ public partial class MainForm : Form
             _schedulerHeartbeat.Dispose();
             try { _modUpdateRestartFlow.TryCancel(); } catch { /* ignore */ }
             try { CancelServerStartedDiscordWatch(); } catch { /* ignore */ }
+            try { _serverBootMonitor.Dispose(); } catch { /* ignore */ }
             // Flush any coalesced config.json write before tearing down.
             ConfigManager.SaveImmediately(_config);
             ConfigManager.DisposeDebounceTimer();

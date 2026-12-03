@@ -181,7 +181,9 @@ public partial class MainForm
 
     private static AppConfig CloneConfigForBackup(AppConfig source) => new()
     {
+        ServerPath = source.ServerPath,
         ZomboidDataPath = source.ZomboidDataPath,
+        ZomboidUserPath = source.ZomboidUserPath,
         LastIniFilePath = source.LastIniFilePath
     };
 

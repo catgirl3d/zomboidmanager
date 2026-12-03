@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.1.1 (unreleased)
+
+### Fixed
+- **Server start detection** — the manager follows the running server’s actual `-cachedir` and confirms readiness by RCON or the current launch’s log marker; a portable server is no longer stuck on “Server is starting”
+- **Process inspection resilience** — an access-denied or WMI process lookup no longer marks a running server offline, and a stale launcher no longer blocks a restart after Java has stopped
+- **RCON-optional setups** — status falls back to the server log when RCON is disabled or unavailable instead of waiting for a marker in the wrong folder
+- **Unverified status** — if the process is running but readiness cannot be confirmed, the dashboard says so instead of staying orange forever
+- **Portable data folders** — Log Viewer and backups now find `<ServerPath>\Zomboid` when the Zomboid data path is not configured
+- **Explicit data path** — a configured Zomboid data folder is no longer silently replaced by a fallback when it is temporarily unavailable
+- **Server address** — the dashboard shows the game address when it can be read from the INI and labels the RCON endpoint explicitly otherwise
+- **Discord restart notice** — sent only once per confirmed launch, never on a stale or unverified signal
+
 ## v1.1.0
 
 ### New
