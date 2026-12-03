@@ -19,6 +19,7 @@ public sealed class ModUpdateRestartFlow
 {
     private readonly object _gate = new();
     private CancellationTokenSource? _cts;
+    private bool _runActive;
     private ModUpdateRestartPhase _phase = ModUpdateRestartPhase.Idle;
     private DateTime? _phaseStartedAt;
     private DateTime? _countdownEndsAt;
@@ -44,10 +45,7 @@ public sealed class ModUpdateRestartFlow
         {
             lock (_gate)
             {
-                return _phase is ModUpdateRestartPhase.Countdown
-                    or ModUpdateRestartPhase.WaitingForEmpty
-                    or ModUpdateRestartPhase.ShuttingDown
-                    or ModUpdateRestartPhase.Starting;
+                return IsActiveUnsafe();
             }
         }
     }
@@ -171,6 +169,7 @@ public sealed class ModUpdateRestartFlow
                 ? "A mod has been updated. The server will restart in {minutes} minutes to apply the update."
                 : settings.WarningMessage;
             _statusDetail = string.Empty;
+            _runActive = true;
         }
 
         CancellationToken ct = linked.Token;
@@ -345,6 +344,11 @@ public sealed class ModUpdateRestartFlow
         {
             Fail(ex.Message, log);
         }
+        finally
+        {
+            lock (_gate)
+                _runActive = false;
+        }
     }
 
     public static async Task RunSelfTestAsync()
@@ -510,7 +514,8 @@ public sealed class ModUpdateRestartFlow
     }
 
     private bool IsActiveUnsafe() =>
-        _phase is ModUpdateRestartPhase.Countdown
+        _runActive
+        || _phase is ModUpdateRestartPhase.Countdown
             or ModUpdateRestartPhase.WaitingForEmpty
             or ModUpdateRestartPhase.ShuttingDown
             or ModUpdateRestartPhase.Starting;

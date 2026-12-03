@@ -40,6 +40,8 @@ public static class AppLocalizer
             // SteamCMD update
             ["steamcmd.notFound"] = "SteamCMD not found: {0}",
             ["steamcmd.alreadyRunning"] = "A server update is already running.",
+            ["steamcmd.blockedByMaintenance"] =
+                "Cannot update the server while a start, stop, or restart is in progress.",
             ["steamcmd.confirm"] =
                 "Check and update to the latest B42 Stable branch. If needed, the server will be stopped. Continue?",
             ["steamcmd.checking"] = "⏳ Checking B42 Stable update…",
@@ -287,6 +289,8 @@ public static class AppLocalizer
         {
             ["steamcmd.notFound"] = "SteamCMD nicht gefunden: {0}",
             ["steamcmd.alreadyRunning"] = "Ein Server-Update läuft bereits.",
+            ["steamcmd.blockedByMaintenance"] =
+                "Update nicht möglich, während Start, Stopp oder Neustart läuft.",
             ["steamcmd.confirm"] =
                 "Prüfung und Update auf dem neuesten B42-Stable-Branch. Bei Bedarf wird der Server gestoppt. Fortfahren?",
             ["steamcmd.checking"] = "⏳ Prüfe B42 Stable Update…",

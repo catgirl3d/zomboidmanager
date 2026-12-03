@@ -264,6 +264,9 @@ public partial class MainForm
                 Mirror(message);
         }
 
+        if (_steamCmdUpdateInFlight)
+            throw new InvalidOperationException(Ui("steamcmd.alreadyRunning"));
+
         Mirror(Ui("restart.startingServer", batPath));
         if (_modUpdateRestartFlow.Phase == ModUpdateRestartPhase.ShuttingDown)
             _modUpdateRestartFlow.NotifyEnteringStartPhase();
@@ -306,9 +309,9 @@ public partial class MainForm
 
     private async Task ExecuteRestartRoutine(string reason = RestartReasons.Manual)
     {
-        if (_restartInProgress || _modUpdateRestartFlow.IsActive)
+        if (IsServerMaintenanceActive)
         {
-            SendToWeb("log", Ui("restart.skippedInProgress"));
+            SendToWeb("log", ResolveMaintenanceBlockMessage("restart.skippedInProgress"));
             return;
         }
 

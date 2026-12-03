@@ -8,6 +8,15 @@ namespace ZomboidManager;
 
 public partial class MainForm
 {
+    private bool IsServerMaintenanceActive => ServerMaintenanceGuard.IsActive(
+        steamCmdUpdateInFlight: _steamCmdUpdateInFlight,
+        restartInProgress: _restartInProgress,
+        userStopInProgress: _userStopInProgress,
+        modUpdateRestartActive: _modUpdateRestartFlow.IsActive);
+
+    private string ResolveMaintenanceBlockMessage(string fallbackKey) =>
+        Ui(_steamCmdUpdateInFlight ? "steamcmd.alreadyRunning" : fallbackKey);
+
     private void WireServerProcessEvents()
     {
         _serverProcessManager.LogReceived += line =>
@@ -79,12 +88,12 @@ public partial class MainForm
     {
         try
         {
-            if (_restartInProgress || _userStopInProgress || _modUpdateRestartFlow.IsActive)
+            if (IsServerMaintenanceActive)
             {
                 SendToWeb("server_action_result", new
                 {
                     success = false,
-                    message = Ui("restart.inProgress")
+                    message = ResolveMaintenanceBlockMessage("restart.inProgress")
                 });
                 return;
             }
@@ -152,12 +161,12 @@ public partial class MainForm
 
     private async Task HandleStopServerAsync()
     {
-        if (_restartInProgress || _userStopInProgress || _modUpdateRestartFlow.IsActive)
+        if (IsServerMaintenanceActive)
         {
             SendToWeb("server_action_result", new
             {
                 success = false,
-                message = Ui("restart.inProgress")
+                message = ResolveMaintenanceBlockMessage("restart.inProgress")
             });
             return;
         }
@@ -316,6 +325,12 @@ public partial class MainForm
             return;
         }
 
+        if (IsServerMaintenanceActive)
+        {
+            SendToWeb("log", Ui("steamcmd.blockedByMaintenance"));
+            return;
+        }
+
         string steamCmdPath = string.IsNullOrWhiteSpace(_config.SteamCmdPath)
             ? "C:\\steamcmd\\steamcmd.exe"
             : _config.SteamCmdPath;
@@ -358,6 +373,12 @@ public partial class MainForm
         if (_steamCmdUpdateInFlight)
         {
             SendToWeb("log", Ui("steamcmd.alreadyRunning"));
+            return;
+        }
+
+        if (IsServerMaintenanceActive)
+        {
+            SendToWeb("log", Ui("steamcmd.blockedByMaintenance"));
             return;
         }
 

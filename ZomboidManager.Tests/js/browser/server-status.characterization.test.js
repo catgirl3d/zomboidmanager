@@ -183,4 +183,83 @@ describe("server status characterization", () => {
     const sent = await app.sent();
     assert.equal(sent.some((message) => message.action === "start_server"), true);
   });
+
+  test("blocks server and mod restart controls while a SteamCMD update runs", async () => {
+    await app.send(statusPayload({ status: "offline" }));
+    assert.equal(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.disabled),
+      false
+    );
+
+    await app.send({
+      type: "steamcmd_update_status",
+      payload: { active: true, label: "Running SteamCMD update…" }
+    });
+
+    for (const selector of [
+      "#btn-server-start",
+      "#btn-server-stop",
+      "#btn-server-restart",
+      "#mod-restart-now",
+      "#mod-restart-schedule"
+    ]) {
+      assert.equal(
+        await app.page.locator(selector).evaluate((el) => el.disabled),
+        true,
+        selector
+      );
+    }
+    assert.equal(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.title),
+      "A server update is already running."
+    );
+
+    await app.clearSent();
+    await app.page.evaluate(() => window.requestStartServer());
+    assert.equal(
+      (await app.sent()).some((message) => message.action === "start_server"),
+      false
+    );
+
+    await app.send(statusPayload({ status: "offline" }));
+    assert.equal(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.disabled),
+      true
+    );
+  });
+
+  test("re-enables controls after a SteamCMD update according to server status", async () => {
+    await app.send({
+      type: "steamcmd_update_status",
+      payload: { active: true, label: "Running SteamCMD update…" }
+    });
+    await app.send(statusPayload({ status: "online" }));
+    await app.send({
+      type: "steamcmd_update_status",
+      payload: { active: false, label: "" }
+    });
+
+    assert.equal(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.disabled),
+      true
+    );
+    assert.equal(
+      await app.page.locator("#btn-server-stop").evaluate((el) => el.disabled),
+      false
+    );
+    assert.equal(
+      await app.page.locator("#btn-server-restart").evaluate((el) => el.disabled),
+      false
+    );
+    assert.equal(
+      await app.page.locator("#mod-restart-now").evaluate((el) => el.disabled),
+      false
+    );
+
+    await app.send(statusPayload({ status: "offline" }));
+    assert.equal(
+      await app.page.locator("#btn-server-start").evaluate((el) => el.disabled),
+      false
+    );
+  });
 });
