@@ -69,6 +69,7 @@ public sealed class ServerBootMonitor : IDisposable
     private ServerBootSnapshot _snapshot;
     private long _nextLaunchId;
     private long _launchId;
+    private long _rconRevision;
     private bool _managedLaunch;
     private DateTime? _launchStartedUtc;
     private DateTime? _deadlineUtc;
@@ -127,9 +128,31 @@ public sealed class ServerBootMonitor : IDisposable
         ServerBootSnapshot snapshot;
         lock (_sync)
         {
+            bool rconChanged = !string.Equals(_options.RconHost, options.RconHost, StringComparison.OrdinalIgnoreCase)
+                || _options.RconPort != options.RconPort
+                || !string.Equals(_options.RconPassword, options.RconPassword, StringComparison.Ordinal);
+
             _options = options;
+
+            if (rconChanged)
+            {
+                _rconRevision++;
+                _rconDisabledForLaunch = false;
+                _lastRconAttemptUtc = DateTime.MinValue;
+                if (_managedLaunch && _launchOptions is not null)
+                {
+                    _launchOptions = _launchOptions with
+                    {
+                        RconHost = options.RconHost,
+                        RconPort = options.RconPort,
+                        RconPassword = options.RconPassword
+                    };
+                }
+            }
+
             if (_managedLaunch)
                 return;
+
             ServerBootSnapshot previous = _snapshot;
             _snapshot = BuildSnapshotLocked();
             changed = !SnapshotsEqual(previous, _snapshot);
@@ -151,6 +174,7 @@ public sealed class ServerBootMonitor : IDisposable
             _launchOptions = options;
             _managedLaunch = true;
             _launchId = ++_nextLaunchId;
+            _rconRevision++;
             launchId = _launchId;
             _launchStartedUtc = _nowUtc();
             _deadlineUtc = _launchStartedUtc.Value + _startupTimeout;
@@ -215,6 +239,9 @@ public sealed class ServerBootMonitor : IDisposable
         {
             _managedLaunch = false;
             _managedLaunchFailed = false;
+            _rconRevision++;
+            _rconDisabledForLaunch = false;
+            _lastRconAttemptUtc = DateTime.MinValue;
             _launchOptions = null;
             _launchStartedUtc = null;
             _deadlineUtc = null;
@@ -270,6 +297,7 @@ public sealed class ServerBootMonitor : IDisposable
             ServerBootOptions options;
             DateTime? launchedAfterUtc;
             long launchId;
+            long rconRevision;
             bool managed;
             ServerBootSnapshot before;
             lock (_sync)
@@ -279,6 +307,7 @@ public sealed class ServerBootMonitor : IDisposable
                 before = _snapshot;
                 launchedAfterUtc = managed ? _launchStartedUtc : null;
                 launchId = _launchId;
+                rconRevision = _rconRevision;
             }
 
             PzServerProcessLookupResult lookup;
@@ -297,6 +326,12 @@ public sealed class ServerBootMonitor : IDisposable
             {
                 if (_managedLaunch != managed || _launchId != launchId)
                     return;
+
+                if (_rconRevision != rconRevision)
+                {
+                    options = managed ? _launchOptions! : _options;
+                    rconRevision = _rconRevision;
+                }
 
                 PzServerProcessInfo? previousProcess = _process;
                 if (lookup.Status == PzServerProcessLookupStatus.Indeterminate)
@@ -396,23 +431,26 @@ public sealed class ServerBootMonitor : IDisposable
                     if (_managedLaunch != managed || _launchId != launchId)
                         return;
 
-                    switch (outcome)
+                    if (_rconRevision == rconRevision)
                     {
-                        case RconProbeOutcome.Success:
-                            _readinessSource = "rcon";
-                            break;
-                        case RconProbeOutcome.AuthFailed:
-                            _rconDisabledForLaunch = true;
-                            break;
-                        case RconProbeOutcome.Disabled:
-                            _rconDisabledForLaunch = true;
-                            break;
-                        case RconProbeOutcome.Unavailable:
-                            break;
-                    }
+                        switch (outcome)
+                        {
+                            case RconProbeOutcome.Success:
+                                _readinessSource = "rcon";
+                                break;
+                            case RconProbeOutcome.AuthFailed:
+                                _rconDisabledForLaunch = true;
+                                break;
+                            case RconProbeOutcome.Disabled:
+                                _rconDisabledForLaunch = true;
+                                break;
+                            case RconProbeOutcome.Unavailable:
+                                break;
+                        }
 
-                    UpdateStateLocked(now);
-                    _snapshot = BuildSnapshotLocked();
+                        UpdateStateLocked(now);
+                        _snapshot = BuildSnapshotLocked();
+                    }
                 }
             }
 

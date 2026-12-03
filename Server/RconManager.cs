@@ -39,22 +39,53 @@ public sealed class RconManager : IDisposable
         if (port is < 1 or > 65535)
             return $"RCON error: Invalid port '{port}' (expected 1–65535).";
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using var budget = timeout.HasValue
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+            : null;
+        if (budget is not null)
+            budget.CancelAfter(timeout!.Value);
+        CancellationToken effectiveToken = budget?.Token ?? cancellationToken;
+
+        bool enteredGate;
+        if (timeout.HasValue)
+        {
+            try
+            {
+                enteredGate = await _gate.WaitAsync(timeout.Value, effectiveToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return "RCON error: Timed out waiting for RCON.";
+            }
+
+            if (!enteredGate)
+                return "RCON error: Timed out waiting for RCON.";
+        }
+        else
+        {
+            await _gate.WaitAsync(effectiveToken).ConfigureAwait(false);
+            enteredGate = true;
+        }
+
         try
         {
+            if (_disposed)
+                return "RCON error: Manager disposed.";
+
             return await SendWithReuseAsync(
                     ipAddress,
                     port,
                     password ?? string.Empty,
                     command,
                     timeout,
-                    cancellationToken,
+                    effectiveToken,
                     allowRetry: timeout is null)
                 .ConfigureAwait(false);
         }
         finally
         {
-            _gate.Release();
+            if (enteredGate)
+                _gate.Release();
         }
     }
 
@@ -63,9 +94,10 @@ public sealed class RconManager : IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        bool enteredGate = false;
         try
         {
-            _gate.Wait(2000);
+            enteredGate = _gate.Wait(2000);
         }
         catch
         {
@@ -78,8 +110,11 @@ public sealed class RconManager : IDisposable
         }
         finally
         {
-            try { _gate.Release(); } catch { /* ignore */ }
-            _gate.Dispose();
+            if (enteredGate)
+            {
+                try { _gate.Release(); } catch { /* ignore */ }
+                _gate.Dispose();
+            }
         }
     }
 
@@ -97,7 +132,9 @@ public sealed class RconManager : IDisposable
         {
             await EnsureConnectedAsync(ipAddress, port, password, key, timeout, cancellationToken)
                 .ConfigureAwait(false);
-            string response = await _rcon!.SendCommandAsync(command, timeout).ConfigureAwait(false);
+            string response = await _rcon!.SendCommandAsync(command, timeout)
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
             NoteUsed();
             return response;
         }
@@ -111,7 +148,9 @@ public sealed class RconManager : IDisposable
             {
                 await EnsureConnectedAsync(ipAddress, port, password, key, timeout, cancellationToken)
                     .ConfigureAwait(false);
-                string response = await _rcon!.SendCommandAsync(command, timeout).ConfigureAwait(false);
+                string response = await _rcon!.SendCommandAsync(command, timeout)
+                    .WaitAsync(cancellationToken)
+                    .ConfigureAwait(false);
                 NoteUsed();
                 return response;
             }
@@ -143,7 +182,7 @@ public sealed class RconManager : IDisposable
         // Endpoint changed, idle expired, or socket dropped — open a fresh client.
         InvalidateConnection();
 
-        var client = new RCON(ipAddress, (ushort)port, password, autoConnect: true);
+        var client = new RCON(ipAddress, (ushort)port, password, autoConnect: false);
         try
         {
             await client.ConnectAsync()
@@ -152,7 +191,7 @@ public sealed class RconManager : IDisposable
         }
         catch
         {
-            client.Dispose();
+            try { client.Dispose(); } catch { /* ignore */ }
             throw;
         }
 

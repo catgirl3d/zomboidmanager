@@ -9,6 +9,9 @@ public class ServerBootMonitorTests
         public bool ProcessUnknown;
         public RconProbeOutcome Rcon = RconProbeOutcome.Disabled;
         public int RconCalls;
+        public string? LastProbePassword;
+        public TaskCompletionSource<bool>? ProbeStarted;
+        public TaskCompletionSource<RconProbeOutcome>? ProbeGate;
         public string Root;
         public ServerBootOptions Options;
         public ServerBootMonitor Monitor;
@@ -35,7 +38,7 @@ public class ServerBootMonitorTests
                 LastIniFilePath: string.Empty,
                 RconHost: "127.0.0.1",
                 RconPort: 27015,
-                RconPassword: "pw");
+                RconPassword: new string('a', 1));
 
             Monitor = new ServerBootMonitor(
                 Options,
@@ -45,10 +48,12 @@ public class ServerBootMonitorTests
                     : ProcessUnknown
                         ? PzServerProcessLookupResult.Indeterminate
                         : PzServerProcessLookupResult.Missing,
-                (_, _) =>
+                (probeOptions, _) =>
                 {
                     RconCalls++;
-                    return Task.FromResult(Rcon);
+                    ProbeStarted?.TrySetResult(true);
+                    LastProbePassword = probeOptions.RconPassword;
+                    return ProbeGate?.Task ?? Task.FromResult(Rcon);
                 });
 
             Monitor.Changed += snapshot => Changes.Add(snapshot);
@@ -339,6 +344,52 @@ public class ServerBootMonitorTests
         ServerBootSnapshot snapshot = harness.Monitor.Snapshot;
         Assert.Equal(ServerBootState.Online, snapshot.State);
         Assert.False(snapshot.IsManagedLaunch);
+    }
+
+    [Fact]
+    public async Task UpdateOptions_ResetsRconLatchAndUsesNewPassword()
+    {
+        var harness = new Harness();
+        harness.Rcon = RconProbeOutcome.AuthFailed;
+        harness.Monitor.BeginManagedLaunch(harness.Options);
+        await harness.Monitor.EvaluateAsync();
+        Assert.Equal(1, harness.RconCalls);
+
+        harness.Rcon = RconProbeOutcome.Success;
+        harness.Monitor.UpdateOptions(harness.Options with { RconPassword = new string('b', 1) });
+        await harness.Monitor.EvaluateAsync();
+
+        Assert.Equal(2, harness.RconCalls);
+        Assert.Equal(new string('b', 1), harness.LastProbePassword);
+        Assert.Equal(ServerBootState.Online, harness.Monitor.Snapshot.State);
+    }
+
+    [Fact]
+    public async Task UpdateOptions_DuringProbe_IgnoresStaleAuthFailure()
+    {
+        var harness = new Harness();
+        harness.Rcon = RconProbeOutcome.AuthFailed;
+        harness.ProbeStarted = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.ProbeGate = new TaskCompletionSource<RconProbeOutcome>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Monitor.BeginManagedLaunch(harness.Options);
+
+        Task evaluation = harness.Monitor.EvaluateAsync();
+        await harness.ProbeStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        harness.Monitor.UpdateOptions(harness.Options with { RconPassword = new string('b', 1) });
+        harness.ProbeGate.SetResult(RconProbeOutcome.AuthFailed);
+        await evaluation;
+
+        harness.Rcon = RconProbeOutcome.Success;
+        harness.ProbeGate = null;
+        harness.ProbeStarted = null;
+        await harness.Monitor.EvaluateAsync();
+
+        Assert.Equal(2, harness.RconCalls);
+        Assert.Equal(new string('b', 1), harness.LastProbePassword);
+        Assert.Equal(ServerBootState.Online, harness.Monitor.Snapshot.State);
     }
 
     [Fact]
