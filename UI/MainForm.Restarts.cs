@@ -105,6 +105,13 @@ public partial class MainForm
         SendToWeb("restart_warnings_saved", new { success = true });
     }
 
+    private bool IsRconConfigured() =>
+        RconSettings.IsConfigured(_config.RconHost, _config.RconPort, _config.RconPassword);
+
+    private static bool IsRconSuccess(string? response) =>
+        !string.IsNullOrWhiteSpace(response)
+        && !response.StartsWith("RCON error", StringComparison.OrdinalIgnoreCase);
+
     private async Task SendPreRestartAnnouncementAsync(int minutesBefore)
     {
         // Fixed messages per warning checkbox (independent of each other).
@@ -119,7 +126,6 @@ public partial class MainForm
         string escaped = text.Replace("\"", "\\\"");
         string command = $"servermsg \"{escaped}\"";
 
-        SendToWeb("log", Ui("rcon.prefix", command));
         // Discord: only the 5-minute warning (10-min / 1-min stay in-game only).
         if (minutesBefore == 5)
         {
@@ -127,13 +133,21 @@ public partial class MainForm
                 DiscordEventCatalog.PreRestartWarning,
                 new Dictionary<string, string> { ["minutes"] = "5" });
         }
+        if (!IsRconConfigured())
+        {
+            SendToWeb("log", Ui("restart.rconDisabled"));
+            return;
+        }
+
+        SendToWeb("log", Ui("rcon.prefix", command));
         try
         {
             string response = await _rconManager.SendCommandAsync(
                 _config.RconHost,
                 _config.RconPort,
                 _config.RconPassword,
-                command);
+                command,
+                TimeSpan.FromSeconds(5));
             SendToWeb("log", Ui("scheduler.preAnnounceResponse", minutesBefore, response));
         }
         catch (Exception ex)
@@ -183,28 +197,58 @@ public partial class MainForm
         _ = HandleGetServerStatusAsync(includePlayers: false);
         await NotifyDiscordEventAsync(DiscordEventCatalog.ServerRestarting);
 
-        Mirror(Ui("rcon.prefix", "save"));
-        string saveResponse = await _rconManager.SendCommandAsync(host, port, password, "save");
-        Mirror(Ui("rcon.response", saveResponse));
-        if (string.IsNullOrWhiteSpace(saveResponse)
-            || saveResponse.StartsWith("RCON error", StringComparison.OrdinalIgnoreCase))
+        bool quitAttempted = false;
+        if (!IsRconConfigured())
         {
-            throw new InvalidOperationException("RCON save failed: " + saveResponse);
+            Mirror(Ui("restart.rconDisabled"));
+        }
+        else
+        {
+            Mirror(Ui("rcon.prefix", "save"));
+            string saveResponse = await _rconManager.SendCommandAsync(
+                host,
+                port,
+                password,
+                "save",
+                TimeSpan.FromSeconds(15),
+                allowRetry: true);
+            Mirror(Ui("rcon.response", saveResponse));
+
+            if (!IsRconSuccess(saveResponse))
+            {
+                Mirror(Ui("restart.saveRconUnavailable", saveResponse));
+            }
+            else
+            {
+                Mirror(Ui("restart.waiting5"));
+                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+
+                Mirror(Ui("rcon.prefix", "quit"));
+                string quitResponse = await _rconManager.SendCommandAsync(
+                    host,
+                    port,
+                    password,
+                    "quit",
+                    TimeSpan.FromSeconds(10),
+                    allowRetry: true);
+                Mirror(Ui("rcon.response", quitResponse));
+                quitAttempted = true;
+
+                if (!IsRconSuccess(quitResponse))
+                    Mirror(Ui("restart.quitRconFailed", quitResponse));
+            }
         }
 
-        Mirror(Ui("restart.waiting5"));
-        await Task.Delay(TimeSpan.FromSeconds(5), ct);
-
-        Mirror(Ui("rcon.prefix", "quit"));
-        string quitResponse = await _rconManager.SendCommandAsync(host, port, password, "quit");
-        Mirror(Ui("rcon.response", quitResponse));
-
-        Mirror(Ui("restart.waitingCleanShutdown"));
-        await Task.Delay(TimeSpan.FromSeconds(15), CancellationToken.None);
-
-        if (_serverProcessManager.IsPzServerJavaRunning())
+        if (quitAttempted)
         {
-            Mirror(Ui("restart.javaKill"));
+            Mirror(Ui("restart.waitingCleanShutdown"));
+            await Task.Delay(TimeSpan.FromSeconds(15), CancellationToken.None);
+        }
+
+        bool javaRunning = _serverProcessManager.IsPzServerJavaRunning();
+        if (javaRunning || !quitAttempted)
+        {
+            Mirror(javaRunning ? Ui("restart.javaKill") : Ui("restart.forceStop"));
             foreach (string message in _serverProcessManager.KillServerTree())
                 Mirror(message);
         }
@@ -293,14 +337,32 @@ public partial class MainForm
             Mirror(Ui("restart.routineStarted"));
             Mirror(Ui("restart.startFile", batPath));
 
-            string oneMinuteCommand = $"servermsg \"{Ui("restart.warning1")}\"";
-            Mirror(Ui("rcon.prefix", oneMinuteCommand));
-            string msgResponse = await _rconManager.SendCommandAsync(
-                host, port, password, oneMinuteCommand);
-            Mirror(Ui("rcon.response", msgResponse));
+            bool warningSent = false;
+            if (!IsRconConfigured())
+            {
+                Mirror(Ui("restart.rconDisabled"));
+            }
+            else
+            {
+                string oneMinuteCommand = $"servermsg \"{Ui("restart.warning1")}\"";
+                Mirror(Ui("rcon.prefix", oneMinuteCommand));
+                string msgResponse = await _rconManager.SendCommandAsync(
+                    host,
+                    port,
+                    password,
+                    oneMinuteCommand,
+                    TimeSpan.FromSeconds(5));
+                Mirror(Ui("rcon.response", msgResponse));
+                warningSent = IsRconSuccess(msgResponse);
+                if (!warningSent)
+                    Mirror(Ui("restart.warningRconUnavailable", msgResponse));
+            }
 
-            Mirror(Ui("restart.waiting55"));
-            await Task.Delay(TimeSpan.FromSeconds(55));
+            if (warningSent)
+            {
+                Mirror(Ui("restart.waiting55"));
+                await Task.Delay(TimeSpan.FromSeconds(55));
+            }
 
             await RunCleanSaveQuitStartAsync(batPath, restartReason: reason);
             _restartInProgress = false;

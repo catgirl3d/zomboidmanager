@@ -393,7 +393,7 @@ public partial class MainForm
         ServerBootOptions options,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(options.RconPassword))
+        if (!RconSettings.IsConfigured(options.RconHost, options.RconPort, options.RconPassword))
             return RconProbeOutcome.Disabled;
 
         string response = await _rconManager.SendCommandAsync(

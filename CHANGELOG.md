@@ -8,6 +8,7 @@
 - **Reconnect to a running server** — reopening the manager with RCON disabled reads the current server session log, so the server no longer stays “unverified” until the next restart
 - **Fast start failures** — if the launcher exits before Java starts, the dashboard goes offline immediately and the crash is recorded instead of waiting a minute in “starting”
 - **RCON settings** — changed host, port, or password now apply to an active launch without restarting the manager
+- **Restart without RCON** — restart skips RCON warnings and saving when RCON is disabled or unavailable, then force-stops the server instead of failing
 - **Rotated logs** — start detection reads dated log folders and handles log lines that are still being written
 - **RCON-optional setups** — status falls back to the server log when RCON is disabled or unavailable instead of waiting for a marker in the wrong folder
 - **Unverified status** — if the process is running but readiness cannot be confirmed, the dashboard says so instead of staying orange forever

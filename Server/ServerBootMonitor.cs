@@ -585,9 +585,7 @@ public sealed class ServerBootMonitor : IDisposable
     }
 
     private static bool CanProbeRcon(ServerBootOptions options) =>
-        !string.IsNullOrWhiteSpace(options.RconHost)
-        && !string.IsNullOrWhiteSpace(options.RconPassword)
-        && options.RconPort is >= 1 and <= 65535;
+        RconSettings.IsConfigured(options.RconHost, options.RconPort, options.RconPassword);
 
     private ServerBootSnapshot BuildSnapshotLocked() => new(
         _state,

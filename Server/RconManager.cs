@@ -28,7 +28,8 @@ public sealed class RconManager : IDisposable
         string password,
         string command,
         TimeSpan? timeout,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool allowRetry = false)
     {
         if (_disposed)
             return "RCON error: Manager disposed.";
@@ -79,7 +80,7 @@ public sealed class RconManager : IDisposable
                     command,
                     timeout,
                     effectiveToken,
-                    allowRetry: timeout is null)
+                    allowRetry: allowRetry || timeout is null)
                 .ConfigureAwait(false);
         }
         finally
