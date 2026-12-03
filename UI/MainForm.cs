@@ -727,9 +727,27 @@ public partial class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (!_allowClose
-            && e.CloseReason == CloseReason.UserClosing
-            && (IsJavaServerOnline() || _serverProcessManager.IsManagedProcessRunning))
+        bool userClosing = e.CloseReason == CloseReason.UserClosing;
+        bool maintenanceActive = IsServerMaintenanceActive;
+        bool serverRunning = !_allowClose
+            && userClosing
+            && !maintenanceActive
+            && (IsJavaServerOnline() || _serverProcessManager.IsManagedProcessRunning);
+
+        ServerCloseDecision closeDecision = ServerCloseGuard.Decide(
+            allowClose: _allowClose,
+            userClosing: userClosing,
+            maintenanceActive: maintenanceActive,
+            serverRunning: serverRunning);
+
+        if (closeDecision == ServerCloseDecision.BlockMaintenance)
+        {
+            e.Cancel = true;
+            ShowCloseBlockedByMaintenance();
+            return;
+        }
+
+        if (closeDecision == ServerCloseDecision.PromptServerRunning)
         {
             e.Cancel = true;
             PromptCloseWhileServerRunning();
@@ -765,6 +783,19 @@ public partial class MainForm : Form
         }
 
         base.OnFormClosing(e);
+    }
+
+    private void ShowCloseBlockedByMaintenance()
+    {
+        string message = _steamCmdUpdateInFlight
+            ? Ui("close.updateInProgress")
+            : Ui("close.maintenanceInProgress");
+        MessageBox.Show(
+            this,
+            message,
+            Ui("close.title"),
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Information);
     }
 
     private void PromptCloseWhileServerRunning()
@@ -826,6 +857,12 @@ public partial class MainForm : Form
         bool closeManager = false;
         try
         {
+            if (IsServerMaintenanceActive)
+            {
+                ShowCloseBlockedByMaintenance();
+                return;
+            }
+
             if (!_userStopInProgress)
             {
                 if (!IsRconConfigured())
@@ -839,9 +876,6 @@ public partial class MainForm : Form
                     return;
                 }
 
-                try { _modUpdateRestartFlow.TryCancel(); } catch { /* ignore */ }
-
-                // Bypass the normal "restart in progress" guard — user explicitly chose stop & close.
                 _userStopInProgress = true;
                 try
                 {
