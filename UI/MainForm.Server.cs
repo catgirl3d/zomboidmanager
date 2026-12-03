@@ -848,26 +848,7 @@ public partial class MainForm
                 return null;
 
             Dictionary<string, string> ini = IniManager.ReadIni(path);
-            if (!ini.TryGetValue("DefaultPort", out string? rawPort)
-                || !int.TryParse(rawPort, out int port)
-                || port is < 1 or > 65535)
-            {
-                if (!ini.TryGetValue("UDPPort", out rawPort)
-                    || !int.TryParse(rawPort, out port)
-                    || port is < 1 or > 65535)
-                {
-                    return null;
-                }
-            }
-
-            string host = _config.RconHost;
-            if (ini.TryGetValue("PublicIP", out string? publicIp)
-                && !string.IsNullOrWhiteSpace(publicIp))
-            {
-                host = publicIp.Trim();
-            }
-
-            return string.IsNullOrWhiteSpace(host) ? null : $"{host}:{port}";
+            return ServerGameAddressResolver.TryFormat(ini);
         }
         catch
         {
