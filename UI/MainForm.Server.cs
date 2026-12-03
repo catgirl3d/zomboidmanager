@@ -183,7 +183,7 @@ public partial class MainForm
                 TimeSpan.FromSeconds(15),
                 allowRetry: true);
             SendToWeb("server_console", new { line = Ui("rcon.response", saveResponse) });
-            if (!IsRconSuccess(saveResponse))
+            if (!RconResponse.IsSaveConfirmed(saveResponse))
             {
                 string saveFailed = Ui("server.rconSaveFailed", saveResponse);
                 SendToWeb("server_console", new { line = saveFailed });
@@ -200,7 +200,7 @@ public partial class MainForm
                 allowRetry: true);
             SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
 
-            if (!IsRconSuccess(response))
+            if (!RconResponse.IsSuccess(response))
             {
                 string failed = Ui("server.rconStopFailed", response);
                 SendToWeb("server_console", new { line = failed });
@@ -255,7 +255,7 @@ public partial class MainForm
             TimeSpan.FromSeconds(15),
             allowRetry: true);
         SendToWeb("server_console", new { line = Ui("rcon.response", saveResponse) });
-        if (!IsRconSuccess(saveResponse))
+        if (!RconResponse.IsSaveConfirmed(saveResponse))
         {
             string saveFailed = Ui("server.rconSaveFailed", saveResponse);
             SendToWeb("server_console", new { line = saveFailed });
@@ -271,7 +271,7 @@ public partial class MainForm
             allowRetry: true);
         SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
 
-        if (!IsRconSuccess(response))
+        if (!RconResponse.IsSuccess(response))
         {
             string failed = Ui("server.rconStopFailed", response);
             SendToWeb("server_console", new { line = failed });
@@ -563,6 +563,16 @@ public partial class MainForm
                     : Ui("server.readinessUnverified", paths);
                 SendToWeb("server_console", new { line });
                 SendToWeb("log", line);
+            }
+
+            if (current.State == ServerBootState.Online
+                && current.LaunchId == _pendingRestartReadyLaunchId
+                && current.LaunchId != 0)
+            {
+                _pendingRestartReadyLaunchId = 0;
+                string finished = Ui("restart.routineFinished");
+                SendToWeb("log", finished);
+                SendToWeb("server_console", new { line = finished });
             }
 
             if (current.State == ServerBootState.Online

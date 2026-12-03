@@ -9,6 +9,8 @@
 - **Fast start failures** — if the launcher exits before Java starts, the dashboard goes offline immediately and the crash is recorded instead of waiting a minute in “starting”
 - **RCON settings** — changed host, port, or password now apply to an active launch without restarting the manager
 - **Safe stop without RCON** — without RCON, Stop, Restart, Stop & Close, and Steam updates are blocked with save/quit instructions; the manager never force-kills a running server without a clean save
+- **Save confirmation** — stop/restart/close/update abort when RCON does not explicitly confirm the save; automatic taskkill is only a last resort after save and quit
+- **Restart status** — “Restart routine finished” is logged only after RCON or the log confirms the new server is ready, not when its process starts
 - **Rotated logs** — start detection reads dated log folders and handles log lines that are still being written
 - **UI refresh** — a rebuilt EXE with the same version reloads the embedded UI instead of serving stale files
 - **RCON-optional setups** — status falls back to the server log when RCON is disabled or unavailable instead of waiting for a marker in the wrong folder

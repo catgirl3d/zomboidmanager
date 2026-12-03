@@ -44,6 +44,7 @@ public partial class MainForm : Form
     private readonly Stopwatch _startupWatch = Stopwatch.StartNew();
     private ServerBootMonitor _serverBootMonitor = null!;
     private long _lastDiscordReadyLaunchId;
+    private long _pendingRestartReadyLaunchId;
     private long _lastUnexpectedExitLaunchId;
     private ServerBootState _lastBootState = ServerBootState.Offline;
 
@@ -853,7 +854,7 @@ public partial class MainForm : Form
                         TimeSpan.FromSeconds(15),
                         allowRetry: true);
                     SendToWeb("server_console", new { line = Ui("rcon.response", saveResponse) });
-                    if (!IsRconSuccess(saveResponse))
+                    if (!RconResponse.IsSaveConfirmed(saveResponse))
                     {
                         MessageBox.Show(
                             this,
@@ -872,7 +873,7 @@ public partial class MainForm : Form
                         TimeSpan.FromSeconds(10),
                         allowRetry: true);
                     SendToWeb("server_console", new { line = Ui("rcon.prefix", response) });
-                    if (!IsRconSuccess(response))
+                    if (!RconResponse.IsSuccess(response))
                     {
                         MessageBox.Show(
                             this,

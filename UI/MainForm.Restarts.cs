@@ -108,10 +108,6 @@ public partial class MainForm
     private bool IsRconConfigured() =>
         RconSettings.IsConfigured(_config.RconHost, _config.RconPort, _config.RconPassword);
 
-    private static bool IsRconSuccess(string? response) =>
-        !string.IsNullOrWhiteSpace(response)
-        && !response.StartsWith("RCON error", StringComparison.OrdinalIgnoreCase);
-
     private async Task SendPreRestartAnnouncementAsync(int minutesBefore)
     {
         // Fixed messages per warning checkbox (independent of each other).
@@ -208,7 +204,7 @@ public partial class MainForm
             allowRetry: true);
         Mirror(Ui("rcon.response", saveResponse));
 
-        if (!IsRconSuccess(saveResponse))
+        if (!RconResponse.IsSaveConfirmed(saveResponse))
         {
             string aborted = Ui("restart.saveFailedAbort", saveResponse);
             Mirror(aborted);
@@ -232,7 +228,7 @@ public partial class MainForm
             allowRetry: true);
         Mirror(Ui("rcon.response", quitResponse));
 
-        if (!IsRconSuccess(quitResponse))
+        if (!RconResponse.IsSuccess(quitResponse))
             Mirror(Ui("restart.quitRconFailed", quitResponse));
 
         Mirror(Ui("restart.waitingCleanShutdown"));
@@ -274,6 +270,7 @@ public partial class MainForm
 
         ServerBootOptions bootOptions = BuildServerBootOptions();
         long launchId = _serverBootMonitor.BeginManagedLaunch(bootOptions);
+        _pendingRestartReadyLaunchId = launchId;
 
         Process started;
         try
@@ -285,6 +282,7 @@ public partial class MainForm
         }
         catch
         {
+            _pendingRestartReadyLaunchId = 0;
             _serverBootMonitor.CancelManagedLaunch();
             throw;
         }
@@ -366,7 +364,7 @@ public partial class MainForm
                 oneMinuteCommand,
                 TimeSpan.FromSeconds(5));
             Mirror(Ui("rcon.response", msgResponse));
-            warningSent = IsRconSuccess(msgResponse);
+            warningSent = RconResponse.IsSuccess(msgResponse);
             if (!warningSent)
                 Mirror(Ui("restart.warningRconUnavailable", msgResponse));
 
@@ -402,7 +400,6 @@ public partial class MainForm
                     new Dictionary<string, string> { ["mods"] = string.Join(", ", updatedMods) });
             }
 
-            Mirror(Ui("restart.routineFinished"));
         }
         catch (Exception ex)
         {
