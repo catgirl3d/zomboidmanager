@@ -7,6 +7,7 @@
 - **Process inspection resilience** — an access-denied or WMI process lookup no longer marks a running server offline, and a stale launcher no longer blocks a restart after Java has stopped
 - **Reconnect to a running server** — reopening the manager with RCON disabled reads the current server session log, so the server no longer stays “unverified” until the next restart
 - **Fast start failures** — if the launcher exits before Java starts, the dashboard goes offline immediately and the crash is recorded instead of waiting a minute in “starting”
+- **Launcher diagnostics** — a non-zero start script exit is written to `error.log` with the exit code, launch id, PID, and BAT path
 - **RCON settings** — changed host, port, or password now apply to an active launch without restarting the manager
 - **Safe stop without RCON** — without RCON, Stop, Restart, Stop & Close, and Steam updates are blocked with save/quit instructions; the manager never force-kills a running server without a clean save
 - **Save confirmation** — stop/restart/close/update abort when RCON does not explicitly confirm the save; automatic taskkill is only a last resort after save and quit

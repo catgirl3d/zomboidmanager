@@ -220,7 +220,33 @@ public class ServerProcessManager
                 if (!isCurrent)
                     return;
 
-                LogReceived?.Invoke("[server console process exited]");
+                int? exitCode = null;
+                try
+                {
+                    exitCode = process.ExitCode;
+                }
+                catch
+                {
+                    // exit code is not always available; keep it unknown
+                }
+
+                string exitCodeText = exitCode.HasValue
+                    ? exitCode.Value < 0
+                        ? $"{exitCode.Value} (0x{exitCode.Value:X8})"
+                        : exitCode.Value.ToString()
+                    : "unknown";
+
+                if (exitCode is not 0)
+                {
+                    AppLog.Write(
+                        $"Server console exited with code {exitCodeText} "
+                        + $"(launch {launchId}, pid {process.Id}, bat {batFilePath}).");
+                }
+
+                LogReceived?.Invoke(exitCode is 0
+                    ? "[server console process exited]"
+                    : $"[server console process exited with code {exitCodeText}]");
+
                 ProcessExited?.Invoke(process.Id, launchId);
             }
             catch (Exception ex)
