@@ -92,6 +92,233 @@ describe("C# message router characterization", () => {
     assert.equal(await app.text(".mod-row-title"), "Test Mod");
   });
 
+  test("mod_add_result renders detected Mod IDs and applies only selected ones", async () => {
+    await app.page.evaluate(() => window.openModListTool());
+    await app.clearSent();
+
+    await app.setValue("#mod-add-input", "3811483602");
+    await app.click("#mod-add-check");
+
+    const checkRequest = await app.lastSent();
+    assert.equal(checkRequest.action, "preview_add_mod");
+    assert.equal(checkRequest.data.input, "3811483602");
+    assert.equal(checkRequest.data.requestId, 1);
+
+    await app.send({
+      type: "mod_add_result",
+      payload: {
+        phase: "preview",
+        success: true,
+        requestId: 1,
+        previewId: "preview-1",
+        workshopId: "3811483602",
+        title: "Zombie Dismemberment",
+        mods: [
+          {
+            modId: "ZombieDismembermentB42",
+            name: "Zombie Dismemberment",
+            alreadyConfigured: false
+          },
+          {
+            modId: "OptionalMod",
+            name: "Optional Mod",
+            alreadyConfigured: false
+          }
+        ],
+        needsManualModIds: false,
+        warnings: [],
+        downloadMessage: "Workshop item downloaded."
+      }
+    });
+
+    assert.equal(await app.page.locator("#mod-add-preview").isVisible(), true);
+    assert.match(await app.text("#mod-add-status"), /Workshop item downloaded/);
+    assert.equal(
+      await app.page.locator("#mod-add-preview input[type=checkbox]").count(),
+      2
+    );
+
+    await app.page.locator("#mod-add-preview input[type=checkbox]").nth(1).uncheck();
+    await app.click("#mod-add-apply");
+
+    const sent = await app.lastSent();
+    assert.equal(sent.action, "apply_add_mod");
+    assert.equal(sent.data.requestId, 1);
+    assert.equal(sent.data.previewId, "preview-1");
+    assert.equal(sent.data.workshopId, "3811483602");
+    assert.deepEqual(sent.data.modIds, ["ZombieDismembermentB42"]);
+  });
+
+  test("a stale preview from an older check is ignored", async () => {
+    await app.page.evaluate(() => window.openModListTool());
+    await app.setValue("#mod-add-input", "111");
+    await app.click("#mod-add-check");
+
+    await app.send({
+      type: "mod_add_result",
+      payload: { phase: "error", requestId: 1, message: "first failed" }
+    });
+    await app.click("#mod-add-check");
+
+    await app.send({
+      type: "mod_add_result",
+      payload: {
+        phase: "preview",
+        requestId: 1,
+        previewId: "stale",
+        workshopId: "111",
+        title: "Stale",
+        mods: []
+      }
+    });
+    assert.equal(await app.page.locator("#mod-add-preview").isVisible(), false);
+
+    await app.send({
+      type: "mod_add_result",
+      payload: {
+        phase: "preview",
+        requestId: 2,
+        previewId: "current",
+        workshopId: "111",
+        title: "Current",
+        mods: []
+      }
+    });
+    assert.equal(await app.page.locator("#mod-add-preview").isVisible(), true);
+    assert.match(await app.text("#mod-add-preview"), /Current/);
+  });
+
+  test("cancel hides itself and ignores the late download result", async () => {
+    await app.page.evaluate(() => window.openModListTool());
+    await app.setValue("#mod-add-input", "222");
+    await app.click("#mod-add-check");
+
+    await app.send({
+      type: "mod_add_status",
+      payload: { phase: "downloading", requestId: 1 }
+    });
+    assert.equal(await app.page.locator("#mod-add-cancel-download").isVisible(), true);
+
+    await app.click("#mod-add-cancel-download");
+
+    assert.equal(await app.page.locator("#mod-add-cancel-download").isVisible(), false);
+    assert.match(await app.text("#mod-add-status"), /cancelled/i);
+    assert.equal((await app.lastSent()).action, "cancel_add_mod");
+
+    await app.send({
+      type: "mod_add_result",
+      payload: {
+        phase: "preview",
+        requestId: 1,
+        previewId: "late",
+        workshopId: "222",
+        title: "Late",
+        mods: []
+      }
+    });
+    assert.equal(await app.page.locator("#mod-add-preview").isVisible(), false);
+  });
+
+  test("apply errors re-enable apply unless the preview expired", async () => {
+    await app.page.evaluate(() => window.openModListTool());
+    await app.setValue("#mod-add-input", "333");
+    await app.click("#mod-add-check");
+    await app.send({
+      type: "mod_add_result",
+      payload: {
+        phase: "preview",
+        requestId: 1,
+        previewId: "preview-3",
+        workshopId: "333",
+        title: "Preview",
+        mods: [{ modId: "Mod333", alreadyConfigured: false }]
+      }
+    });
+
+    await app.click("#mod-add-apply");
+    assert.equal(await app.page.locator("#mod-add-apply").isEnabled(), false);
+
+    await app.send({
+      type: "mod_add_result",
+      payload: {
+        phase: "error",
+        requestId: 1,
+        message: "Stop the server first."
+      }
+    });
+    assert.equal(await app.page.locator("#mod-add-apply").isEnabled(), true);
+
+    await app.click("#mod-add-apply");
+    await app.send({
+      type: "mod_add_result",
+      payload: {
+        phase: "error",
+        requestId: 1,
+        invalidatePreview: true,
+        message: "Preview expired."
+      }
+    });
+    assert.equal(await app.page.locator("#mod-add-preview").isVisible(), false);
+  });
+
+  test("mod_list_scan_status shows automatic Workshop discovery progress", async () => {
+    await app.send({
+      type: "mod_list_scan_status",
+      payload: { searching: true, message: "Searching local drives…" }
+    });
+    assert.match(await app.text("#mod-list-scan-status"), /Searching local drives/);
+
+    await app.send({
+      type: "mod_list_scan_status",
+      payload: { searching: false, message: "" }
+    });
+    assert.equal((await app.text("#mod-list-scan-status")).trim(), "");
+  });
+
+  test("mod_list_data tolerates malformed lists and shows unconfigured links", async () => {
+    await app.send({
+      type: "mod_list_data",
+      payload: { success: true, mods: {}, workshopOnly: "bad" }
+    });
+    assert.match(await app.text("#mod-list-container"), /No mods found/);
+
+    await app.send({
+      type: "mod_list_data",
+      payload: {
+        success: true,
+        workshopCount: 1,
+        modCount: 1,
+        mods: [
+          {
+            index: 1,
+            modId: "UnconfiguredMod",
+            name: "Unconfigured Mod",
+            workshopId: "111",
+            status: "unconfigured",
+            steamUrl: "https://steamcommunity.com/sharedfiles/filedetails/?id=111"
+          }
+        ]
+      }
+    });
+
+    assert.match(await app.text(".mod-row"), /not in WorkshopItems/);
+    assert.equal(await app.page.locator(".mod-row .steam-link").count(), 1);
+  });
+
+  test("mod_add_result shows an error without leaving the form busy", async () => {
+    await app.send({
+      type: "mod_add_result",
+      payload: {
+        phase: "error",
+        success: false,
+        message: "Enter a numeric Workshop ID."
+      }
+    });
+
+    assert.match(await app.text("#mod-add-status"), /numeric Workshop ID/);
+    assert.equal(await app.page.locator("#mod-add-check").isEnabled(), true);
+  });
+
   test("backup_list renders backup entries", async () => {
     await app.send({
       type: "backup_list",

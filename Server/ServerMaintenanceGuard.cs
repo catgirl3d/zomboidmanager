@@ -11,9 +11,11 @@ public static class ServerMaintenanceGuard
         bool steamCmdUpdateInFlight,
         bool restartInProgress,
         bool userStopInProgress,
-        bool modUpdateRestartActive) =>
+        bool modUpdateRestartActive,
+        bool modWorkshopDownloadInFlight = false) =>
         steamCmdUpdateInFlight
         || restartInProgress
         || userStopInProgress
-        || modUpdateRestartActive;
+        || modUpdateRestartActive
+        || modWorkshopDownloadInFlight;
 }

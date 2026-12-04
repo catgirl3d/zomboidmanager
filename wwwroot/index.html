@@ -652,6 +652,7 @@
               <div class="button-row" style="margin:0">
                 <button class="btn secondary" type="button" id="mod-view-tiles" data-i18n="mod.tiles">Tiles</button>
                 <button class="btn secondary" type="button" id="mod-view-list" data-i18n="mod.list">List</button>
+                <button class="btn secondary" type="button" id="mod-locate-workshop" data-i18n="mod.locateWorkshop">Locate Workshop folder</button>
                 <button class="btn secondary" type="button" onclick="sendToCSharp('get_mod_list')">
                   <svg class="icon" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>
                   <span data-i18n="mod.refresh">Refresh</span>
@@ -662,22 +663,26 @@
                 </button>
               </div>
             </div>
-            <div class="settings-section mod-bundle-section" style="margin-top:16px">
-              <h4 data-i18n="modMapping.title">Bundle Mods</h4>
-              <p class="muted mod-bundle-hint" data-i18n="modMapping.hint">
-                Group several Mod IDs under one Workshop ID with a friendly display name. Unmapped mods stay one-to-one.
+            <div class="settings-section mod-add-section" style="margin-top:16px">
+              <h4 data-i18n="modAdd.title">Add Workshop mod</h4>
+              <p class="muted mod-add-hint" data-i18n="modAdd.hint">
+                Paste a Workshop URL or numeric ID. The manager finds the Mod IDs, downloads the item with SteamCMD
+                when needed, and writes both server.ini lists.
               </p>
-              <div id="mod-list-mapping-rows"></div>
-              <div id="mod-list-mapping-warnings" class="muted" style="margin-top:8px"></div>
-              <div class="button-row" style="margin-top:12px;flex-wrap:wrap">
-                <button class="btn secondary" type="button" id="mod-list-mapping-add" data-i18n="modMapping.add">+ Add bundle</button>
-                <button class="btn" type="button" id="mod-list-mapping-save">
-                  <svg class="icon" aria-hidden="true"><use href="#i-save"></use></svg>
-                  <span data-i18n="modMapping.save">Save bundles</span>
-                </button>
+              <div class="mod-add-controls">
+                <input id="mod-add-input" type="text"
+                       placeholder="https://steamcommunity.com/sharedfiles/filedetails/?id=3811483602"
+                       autocomplete="off" />
+                <button class="btn" type="button" id="mod-add-check" data-i18n="modAdd.check">Check mod</button>
+                <button class="btn secondary hidden" type="button" id="mod-add-cancel-download"
+                        data-i18n="modAdd.cancelDownload">Cancel download</button>
               </div>
+              <div id="mod-add-status" class="muted mod-add-status"></div>
+              <div id="mod-add-preview" class="mod-add-preview hidden"></div>
             </div>
             <div id="mod-list-stats" class="muted mod-list-stats"></div>
+            <div id="mod-list-warnings" class="mod-list-warnings"></div>
+            <div id="mod-list-scan-status" class="muted mod-list-scan-status"></div>
             <div id="mod-list-scroll" class="mod-list-scroll">
               <div id="mod-list-container" class="mod-tiles list-mode compact"></div>
             </div>
@@ -1254,6 +1259,7 @@
 
   <script src="js/i18n.js"></script>
   <script src="js/config-load-policy.js"></script>
+  <script src="js/mod-manager.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -139,6 +139,8 @@ public static class AppLocalizer
             // Config / INI
             ["config.noIniLoaded"] = "No INI loaded. Please load a server.ini in the Config tab first.",
             ["config.iniSaved"] = "Configuration saved!",
+            ["config.iniChangedOnDisk"] =
+                "server.ini was changed outside the editor (for example by the Mod Manager). Nothing was saved. Reload the file, then apply your changes again.",
             ["config.error"] = "Error: {0}",
             ["config.dialogError"] = "Dialog error: {0}",
             ["config.sandboxSaved"] = "SandboxVars saved.",
@@ -215,6 +217,45 @@ public static class AppLocalizer
                 "Mod update was detected but automatic restart failed and needs manual attention: {0}",
             ["mods.autoRestartFailedDiscord"] =
                 "🔔 **Game Server** – Mod update restart failed: {0}",
+
+            // Mod Manager: add Workshop mod
+            ["modAdd.busy"] = "Another mod check is already running.",
+            ["modAdd.invalidId"] = "Enter a numeric Workshop ID or a Steam Workshop URL.",
+            ["modAdd.noIni"] = "Load a server.ini in Config first.",
+            ["modAdd.failed"] = "Mod Manager error: {0}",
+            ["modAdd.steamCmdMissing"] =
+                "SteamCMD path is not configured. Enter Mod IDs manually or configure it in Settings.",
+            ["modAdd.stopForDownload"] =
+                "The server is running, so SteamCMD was not started. Stop the server to download missing metadata.",
+            ["modAdd.downloadDone"] = "Workshop item downloaded.",
+            ["modAdd.downloadCancelled"] = "Workshop download cancelled.",
+            ["modAdd.downloadFailed"] = "Workshop download failed: {0}",
+            ["modAdd.downloadStillRunning"] =
+                "SteamCMD did not stop. Close it manually before starting the server or adding another mod.",
+            ["modAdd.steamSuggestionWarning"] =
+                "Mod IDs were read from the Steam description. Verify them before applying.",
+            ["modAdd.needsManualModIds"] = "No Mod IDs were found. Enter them manually.",
+            ["modAdd.scanWarnings"] =
+                "Some installed mod metadata could not be read. See the log for details.",
+            ["mods.selectWorkshopFolder"] =
+                "Select the server's Workshop content folder (steamapps\\workshop\\content\\108600 or workshop\\content\\108600), or its parent folder.",
+            ["mods.workshopFolderInvalid"] =
+                "The selected Workshop folder does not exist.",
+            ["mod.searchingWorkshopFolder"] =
+                "Searching the local drives for the server's Workshop content folder…",
+            ["mod.workshopFolderNotFound"] =
+                "The server's Workshop content folder was not found automatically. Use Locate Workshop folder once.",
+            ["modAdd.blockedMaintenance"] =
+                "A server operation is in progress. Wait for it to finish.",
+            ["modAdd.blockedServerRunning"] =
+                "Stop the server before downloading or writing server.ini.",
+            ["modAdd.stopUnverified"] =
+                "Could not verify that the server is stopped. Check the server process and try again.",
+            ["modAdd.previewExpired"] =
+                "The preview is no longer valid because the server.ini or its target changed. Check the mod again.",
+            ["modAdd.saved"] = "Mod added to server.ini.",
+            ["modAdd.alreadyConfigured"] =
+                "The Workshop item and its Mod IDs were already configured.",
 
             // Scheduler
             ["scheduler.started"] = "Scheduler started.",
@@ -422,6 +463,8 @@ public static class AppLocalizer
             ["config.noIniLoaded"] =
                 "Keine INI geladen. Bitte zuerst im Config-Tab eine server.ini laden.",
             ["config.iniSaved"] = "Konfiguration gespeichert!",
+            ["config.iniChangedOnDisk"] =
+                "server.ini wurde außerhalb des Editors geändert (z. B. durch den Mod-Manager). Es wurde nichts gespeichert. Lade die Datei neu und übernimm deine Änderungen erneut.",
             ["config.error"] = "Fehler: {0}",
             ["config.dialogError"] = "Dialogfehler: {0}",
             ["config.sandboxSaved"] = "SandboxVars gespeichert.",
@@ -497,6 +540,43 @@ public static class AppLocalizer
                 "Mod-Update erkannt, aber automatischer Restart fehlgeschlagen — manuelle Prüfung nötig: {0}",
             ["mods.autoRestartFailedDiscord"] =
                 "🔔 **Game Server** – Mod-Update-Restart fehlgeschlagen: {0}",
+
+            ["modAdd.busy"] = "Es läuft bereits eine Mod-Prüfung.",
+            ["modAdd.invalidId"] = "Numerische Workshop-ID oder Steam-Workshop-URL eingeben.",
+            ["modAdd.noIni"] = "Zuerst eine server.ini im Config-Tab laden.",
+            ["modAdd.failed"] = "Mod-Manager-Fehler: {0}",
+            ["modAdd.steamCmdMissing"] =
+                "SteamCMD-Pfad ist nicht konfiguriert. Mod-IDs manuell eingeben oder SteamCMD in den Einstellungen setzen.",
+            ["modAdd.stopForDownload"] =
+                "Der Server läuft, daher wurde SteamCMD nicht gestartet. Server stoppen, um fehlende Metadaten zu laden.",
+            ["modAdd.downloadDone"] = "Workshop-Item heruntergeladen.",
+            ["modAdd.downloadCancelled"] = "Workshop-Download abgebrochen.",
+            ["modAdd.downloadFailed"] = "Workshop-Download fehlgeschlagen: {0}",
+            ["modAdd.downloadStillRunning"] =
+                "SteamCMD wurde nicht beendet. Vor dem Serverstart oder dem nächsten Mod bitte manuell schließen.",
+            ["modAdd.steamSuggestionWarning"] =
+                "Mod-IDs wurden aus der Steam-Beschreibung gelesen. Vor dem Übernehmen prüfen.",
+            ["modAdd.needsManualModIds"] = "Keine Mod-IDs gefunden. Bitte manuell eingeben.",
+            ["modAdd.scanWarnings"] =
+                "Einige Mod-Metadaten konnten nicht gelesen werden. Details im Log.",
+            ["mods.selectWorkshopFolder"] =
+                "Den Workshop-Ordner des Servers auswählen (steamapps\\workshop\\content\\108600 oder workshop\\content\\108600) oder dessen übergeordneten Ordner.",
+            ["mods.workshopFolderInvalid"] =
+                "Der ausgewählte Workshop-Ordner existiert nicht.",
+            ["mod.searchingWorkshopFolder"] =
+                "Lokale Laufwerke werden nach dem Workshop-Ordner des Servers durchsucht…",
+            ["mod.workshopFolderNotFound"] =
+                "Der Workshop-Ordner des Servers wurde nicht automatisch gefunden. Einmal „Workshop-Ordner auswählen“ verwenden.",
+            ["modAdd.blockedMaintenance"] = "Eine Server-Operation läuft. Bitte abwarten.",
+            ["modAdd.blockedServerRunning"] =
+                "Server stoppen, bevor heruntergeladen oder server.ini geschrieben wird.",
+            ["modAdd.stopUnverified"] =
+                "Der Serverstatus konnte nicht geprüft werden. Serverprozess kontrollieren und erneut versuchen.",
+            ["modAdd.previewExpired"] =
+                "Die Vorschau ist nicht mehr gültig, weil sich server.ini oder das Ziel geändert hat. Mod erneut prüfen.",
+            ["modAdd.saved"] = "Mod wurde in server.ini eingetragen.",
+            ["modAdd.alreadyConfigured"] =
+                "Workshop-Item und Mod-IDs waren bereits eingetragen.",
 
             ["scheduler.started"] = "Scheduler gestartet.",
             ["scheduler.stopped"] = "Scheduler gestoppt.",

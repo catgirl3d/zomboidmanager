@@ -1751,14 +1751,117 @@ select:focus {
   font-size: 12px;
 }
 
-.mod-bundle-section {
+.mod-list-warnings {
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+
+.mod-bundle-section,
+.mod-add-section {
   padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
 
-.mod-bundle-hint {
+.mod-bundle-hint,
+.mod-add-hint {
   font-size: 12px;
   margin-bottom: 8px;
+}
+
+.mod-add-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.mod-add-controls input {
+  flex: 1 1 360px;
+  min-width: 220px;
+}
+
+.mod-add-status {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.mod-add-preview {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.mod-add-preview-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.mod-add-preview-head a {
+  color: var(--accent);
+  font-size: 11px;
+}
+
+.mod-add-warnings {
+  margin: 0 0 8px 18px;
+  padding: 0;
+  color: var(--warning);
+  font-size: 11px;
+}
+
+.mod-add-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 3px 0;
+  font-size: 12px;
+}
+
+.mod-add-row code {
+  margin-left: 6px;
+  font-size: 11px;
+}
+
+.mod-add-manual {
+  margin-top: 8px;
+}
+
+.mod-add-manual input {
+  width: 100%;
+}
+
+.mod-workshop-only,
+.mod-scan-roots {
+  margin: 14px 10px 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.mod-workshop-only summary,
+.mod-scan-roots summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.mod-workshop-only .mod-row {
+  margin-top: 4px;
+}
+
+.mod-scan-roots ul {
+  margin: 6px 0 0 16px;
+  padding: 0;
+  font-family: var(--mono, monospace);
+  word-break: break-all;
+}
+
+.mod-row-workshop-only {
+  background: rgba(255, 255, 255, 0.02);
 }
 
 .mod-tiles.list-mode {
@@ -2122,4 +2225,13 @@ select:focus {
   background-repeat: no-repeat;
   background-position: 12px center;
   background-size: 16px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.mod-list-scan-status {
+  font-size: 11px;
+  min-height: 14px;
 }

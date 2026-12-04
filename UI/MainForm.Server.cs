@@ -12,7 +12,15 @@ public partial class MainForm
         steamCmdUpdateInFlight: _steamCmdUpdateInFlight,
         restartInProgress: _restartInProgress,
         userStopInProgress: _userStopInProgress,
-        modUpdateRestartActive: _modUpdateRestartFlow.IsActive);
+        modUpdateRestartActive: _modUpdateRestartFlow.IsActive,
+        modWorkshopDownloadInFlight: _modAddDownloadInFlight || IsModAddDownloadOrphanAlive());
+
+    private bool IsServerMaintenanceActiveForClose => ServerMaintenanceGuard.IsActive(
+        steamCmdUpdateInFlight: _steamCmdUpdateInFlight,
+        restartInProgress: _restartInProgress,
+        userStopInProgress: _userStopInProgress,
+        modUpdateRestartActive: _modUpdateRestartFlow.IsActive,
+        modWorkshopDownloadInFlight: _modAddDownloadInFlight);
 
     private string ResolveMaintenanceBlockMessage(string fallbackKey) =>
         Ui(_steamCmdUpdateInFlight ? "steamcmd.alreadyRunning" : fallbackKey);

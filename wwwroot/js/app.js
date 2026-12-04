@@ -10,6 +10,7 @@
   let statsRange = "24h";
   let currentTabName = "server";
   let currentIniPath = "";
+  let currentIniStamp = "";
   let currentIniEntries = [];
   let currentSandboxPath = "";
   let iniRenderedLanguage = "";
@@ -354,108 +355,246 @@
       sendToCSharp("mod_update_cancel_restart");
     });
 
-    setupModMappingControls();
+    setupModAddControls();
   }
 
-  let manualModMappings = [];
+  let modAddPreview = null;
+  let modAddBusy = false;
+  let modAddRequestSeq = 0;
+  let modAddActiveRequestId = 0;
 
-  function splitModIdList(value) {
-    return String(value || "")
-      .split(/[;,\n]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-  }
-
-  function applyManualModMappings(list) {
-    manualModMappings = Array.isArray(list)
-      ? list.map((m) => ({
-          workshopId: m.workshopId || m.WorkshopId || "",
-          displayName: m.displayName || m.DisplayName || "",
-          modIds: Array.isArray(m.modIds || m.ModIds)
-            ? (m.modIds || m.ModIds).map((id) => String(id || "").trim()).filter(Boolean)
-            : splitModIdList(m.modIds || "")
-        }))
-      : [];
-    renderModMappingEditors();
-  }
-
-  function renderModMappingEditors() {
-    const container = document.getElementById("mod-list-mapping-rows");
-    if (!container) {
+  function setModAddStatus(text, isError = false) {
+    const status = document.getElementById("mod-add-status");
+    if (!status) {
       return;
     }
 
-    container.innerHTML = "";
-    if (!manualModMappings.length) {
-      const empty = document.createElement("p");
-      empty.className = "muted";
-      empty.textContent = tr("modMapping.hint");
-      container.appendChild(empty);
-    }
-
-    manualModMappings.forEach((mapping, index) => {
-        const row = document.createElement("div");
-        row.className = "mod-mapping-row";
-        row.innerHTML = `
-          <label class="form-field">
-            <span>${tr("modMapping.workshopId")}</span>
-            <input class="map-workshop" type="text" data-index="${index}" value="${escapeHtml(mapping.workshopId || "")}" placeholder="3487532256" autocomplete="off" />
-          </label>
-          <label class="form-field">
-            <span>${tr("modMapping.modIds")}</span>
-            <input class="map-mods" type="text" data-index="${index}" value="${escapeHtml((mapping.modIds || []).join("; "))}" placeholder="ModA; ModB; ModC" autocomplete="off" />
-          </label>
-          <label class="form-field">
-            <span>${tr("modMapping.displayName")}</span>
-            <input class="map-name" type="text" data-index="${index}" value="${escapeHtml(mapping.displayName || "")}" placeholder="Spongie's Character Customisation" autocomplete="off" />
-          </label>
-          <button class="btn secondary btn-sm map-remove" type="button" data-index="${index}">${tr("modMapping.remove")}</button>
-        `;
-        row.querySelector(".map-workshop")?.addEventListener("input", (ev) => {
-          const i = Number(ev.target.dataset.index);
-          if (manualModMappings[i]) manualModMappings[i].workshopId = ev.target.value.trim();
-        });
-        row.querySelector(".map-mods")?.addEventListener("input", (ev) => {
-          const i = Number(ev.target.dataset.index);
-          if (manualModMappings[i]) manualModMappings[i].modIds = splitModIdList(ev.target.value);
-        });
-        row.querySelector(".map-name")?.addEventListener("input", (ev) => {
-          const i = Number(ev.target.dataset.index);
-          if (manualModMappings[i]) manualModMappings[i].displayName = ev.target.value;
-        });
-        row.querySelector(".map-remove")?.addEventListener("click", () => {
-          const i = Number(row.querySelector(".map-remove")?.dataset.index);
-          if (Number.isInteger(i)) {
-            manualModMappings.splice(i, 1);
-            renderModMappingEditors();
-          }
-        });
-        container.appendChild(row);
-      });
+    status.textContent = text || "";
+    status.style.color = isError ? "var(--error)" : "";
   }
 
-  function saveManualModMappings() {
-    sendToCSharp("save_manual_mod_mappings", {
-      mappings: manualModMappings.map((m) => ({
-        workshopId: (m.workshopId || "").trim(),
-        displayName: (m.displayName || "").trim(),
-        modIds: m.modIds || []
-      }))
+  function setModAddBusy(busy, downloading = false) {
+    modAddBusy = busy;
+    const check = document.getElementById("mod-add-check");
+    const cancel = document.getElementById("mod-add-cancel-download");
+    const input = document.getElementById("mod-add-input");
+    if (check) {
+      check.disabled = busy;
+    }
+    if (input) {
+      input.disabled = busy;
+    }
+    if (cancel) {
+      cancel.classList.toggle("hidden", !downloading);
+      cancel.disabled = !downloading;
+    }
+  }
+
+  function requestModAddPreview() {
+    if (modAddBusy) {
+      return;
+    }
+
+    const input = document.getElementById("mod-add-input")?.value.trim() || "";
+    if (!input) {
+      setModAddStatus(tr("modAdd.invalidId"), true);
+      return;
+    }
+
+    const requestId = ++modAddRequestSeq;
+    modAddActiveRequestId = requestId;
+    modAddPreview = null;
+    renderModAddPreview();
+    setModAddBusy(true);
+    setModAddStatus(tr("modAdd.checking"));
+    sendToCSharp("preview_add_mod", { input, requestId });
+  }
+
+  function renderModAddPreview() {
+    const box = document.getElementById("mod-add-preview");
+    if (!box) {
+      return;
+    }
+
+    if (!modAddPreview) {
+      box.innerHTML = "";
+      box.classList.add("hidden");
+      return;
+    }
+
+    const preview = modAddPreview;
+    const title = preview.title || preview.workshopId;
+    const steamUrl =
+      `https://steamcommunity.com/sharedfiles/filedetails/?id=${encodeURIComponent(preview.workshopId)}`;
+    const rows = preview.mods.map((mod, index) => `
+      <label class="mod-add-row">
+        <input type="checkbox" data-index="${index}" ${mod.selected ? "checked" : ""} />
+        <span>
+          <strong>${escapeHtml(mod.name || mod.modId)}</strong>
+          <code>${escapeHtml(mod.modId)}</code>
+          ${mod.alreadyConfigured ? `<span class="muted"> · ${tr("modAdd.inMods")}</span>` : ""}
+        </span>
+      </label>
+    `).join("");
+    const warnings = preview.warnings.length
+      ? `<ul class="mod-add-warnings">${preview.warnings
+          .map((warning) => `<li>${escapeHtml(warning)}</li>`)
+          .join("")}</ul>`
+      : "";
+    const manual = `
+      <label class="form-field mod-add-manual">
+        <span>${tr(preview.needsManualModIds ? "modAdd.manualModIds" : "modAdd.additionalModIds")}</span>
+        <input id="mod-add-manual" type="text" placeholder="ModA; ModB" autocomplete="off" />
+      </label>`;
+
+    box.innerHTML = `
+      <div class="mod-add-preview-head">
+        <strong>${escapeHtml(title)}</strong>
+        <code>${escapeHtml(preview.workshopId)}</code>
+        <a href="#" class="mod-add-steam">${tr("mod.openSteam")}</a>
+      </div>
+      ${warnings}
+      ${rows || `<p class="muted">${tr("modAdd.noDetectedMods")}</p>`}
+      ${manual}
+      <div class="button-row" style="margin-top:10px;flex-wrap:wrap">
+        <button class="btn" type="button" id="mod-add-apply">${tr("modAdd.apply")}</button>
+        <button class="btn secondary" type="button" id="mod-add-clear">${tr("modAdd.clear")}</button>
+      </div>
+    `;
+    box.classList.remove("hidden");
+
+    box.querySelector(".mod-add-steam")?.addEventListener("click", (event) => {
+      event.preventDefault();
+      sendToCSharp("open_url", { url: steamUrl });
+    });
+    box.querySelectorAll("input[type=checkbox][data-index]").forEach((input) => {
+      input.addEventListener("change", () => {
+        const index = Number(input.dataset.index);
+        if (modAddPreview?.mods[index]) {
+          modAddPreview.mods[index].selected = input.checked;
+        }
+      });
+    });
+    box.querySelector("#mod-add-clear")?.addEventListener("click", () => {
+      modAddPreview = null;
+      renderModAddPreview();
+      setModAddStatus("");
+    });
+    box.querySelector("#mod-add-apply")?.addEventListener("click", (event) => {
+      const manualValue = document.getElementById("mod-add-manual")?.value || "";
+      const modIds = ZMModManager.collectSelectedModIds(modAddPreview, manualValue);
+      event.currentTarget.disabled = true;
+      setModAddBusy(true);
+      setModAddStatus(tr("modAdd.applying"));
+      sendToCSharp("apply_add_mod", {
+        requestId: modAddActiveRequestId,
+        previewId: modAddPreview.previewId,
+        workshopId: modAddPreview.workshopId,
+        modIds
+      });
     });
   }
 
-  let modMappingControlsReady = false;
-  function setupModMappingControls() {
-    if (modMappingControlsReady) {
+  function isCurrentModAddRequest(payload) {
+    const requestId = Number(payload?.requestId ?? 0);
+    return !requestId || requestId === modAddActiveRequestId;
+  }
+
+  function handleModAddStatus(payload) {
+    if (!isCurrentModAddRequest(payload)) {
       return;
     }
-    modMappingControlsReady = true;
-    const add = () => {
-      manualModMappings.push({ workshopId: "", displayName: "", modIds: [] });
-      renderModMappingEditors();
-    };
-    document.getElementById("mod-list-mapping-add")?.addEventListener("click", add);
-    document.getElementById("mod-list-mapping-save")?.addEventListener("click", saveManualModMappings);
+
+    const phase = payload?.phase || "";
+    if (phase === "downloading") {
+      setModAddBusy(true, true);
+      setModAddStatus(tr("modAdd.downloading"));
+      return;
+    }
+    if (phase === "checking") {
+      setModAddBusy(true, false);
+      setModAddStatus(tr("modAdd.checking"));
+    }
+  }
+
+  function handleModAddResult(payload) {
+    if (!isCurrentModAddRequest(payload)) {
+      return;
+    }
+
+    const phase = payload?.phase || "";
+    setModAddBusy(false);
+    if (phase === "busy") {
+      const message = payload?.message || tr("modAdd.busy");
+      setModAddBusy(true, Boolean(payload?.downloading));
+      setModAddStatus(message, true);
+      return;
+    }
+    if (phase === "error") {
+      const message = payload?.message || tr("modAdd.failed", "");
+      setModAddStatus(message, true);
+      showToast(message, false);
+      if (payload?.invalidatePreview) {
+        modAddPreview = null;
+        renderModAddPreview();
+        return;
+      }
+      const apply = document.getElementById("mod-add-apply");
+      if (apply) {
+        apply.disabled = false;
+      }
+      return;
+    }
+    if (phase === "applied") {
+      const message = payload?.message || tr("modAdd.saved");
+      modAddPreview = null;
+      renderModAddPreview();
+      setModAddStatus(message);
+      showToast(message, true);
+      // The Mod Manager rewrote server.ini; reload a clean editor so it shows the new Mods= line.
+      // A dirty editor keeps its edits and the stamp check refuses a stale save instead.
+      if (currentIniPath && !isConfigDirty("config-categories-container")) {
+        requestIniLoad(currentIniPath, true);
+      }
+      return;
+    }
+    if (phase === "preview") {
+      modAddPreview = ZMModManager.normalizeAddPreview(payload);
+      renderModAddPreview();
+      setModAddStatus(payload?.downloadMessage || tr("modAdd.previewReady"));
+    }
+  }
+
+  let modAddControlsReady = false;
+  function setupModAddControls() {
+    if (modAddControlsReady) {
+      return;
+    }
+    modAddControlsReady = true;
+    document.getElementById("mod-add-check")?.addEventListener("click", requestModAddPreview);
+    document.getElementById("mod-add-input")?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        requestModAddPreview();
+      }
+    });
+    document.getElementById("mod-add-input")?.addEventListener("input", () => {
+      if (modAddBusy) {
+        return;
+      }
+      if (modAddPreview) {
+        modAddPreview = null;
+        renderModAddPreview();
+      }
+      setModAddStatus("");
+    });
+    document.getElementById("mod-add-cancel-download")?.addEventListener("click", () => {
+      modAddActiveRequestId = ++modAddRequestSeq;
+      modAddPreview = null;
+      renderModAddPreview();
+      setModAddBusy(false);
+      setModAddStatus(tr("modAdd.downloadCancelled"));
+      sendToCSharp("cancel_add_mod");
+    });
   }
 
   function applyModUpdateAutoRestart(payload) {
@@ -1069,7 +1208,7 @@
         const values = collectIniValues("config-categories-container");
         const requestId = String(nextConfigSaveId++);
         iniSaveState.pending = { requestId, values };
-        sendToCSharp("save_ini_file", { path: currentIniPath, values, requestId });
+        sendToCSharp("save_ini_file", { path: currentIniPath, values, requestId, expectedStamp: currentIniStamp });
       });
     }
 
@@ -3332,36 +3471,72 @@
       if (stats) {
         stats.textContent = "";
       }
+      if (source) {
+        source.textContent = "";
+      }
+      const warnings = document.getElementById("mod-list-warnings");
+      if (warnings) {
+        warnings.textContent = "";
+      }
       return;
     }
 
-    if (payload.mappings) {
-      applyManualModMappings(payload.mappings);
-    }
     if (source) {
       source.textContent = payload.path ? `${tr("mod.source")}: ${payload.path}` : "";
     }
     if (stats) {
-      stats.textContent = `${tr("mod.workshopIds")}: ${payload.workshopCount ?? 0} · ${tr("mod.modIds")}: ${payload.modCount ?? 0} · ${tr("mod.entries")}: ${(payload.mods || []).length}`;
+      stats.textContent = [
+        `${tr("mod.modIds")}: ${payload.modCount ?? 0}`,
+        `${tr("mod.workshopIds")}: ${payload.workshopCount ?? 0}`,
+        `${tr("mod.linked")}: ${payload.linkedCount ?? 0}`,
+        `${tr("mod.local")}: ${payload.localCount ?? 0}`,
+        `${tr("mod.unconfigured")}: ${payload.unconfiguredCount ?? 0}`,
+        `${tr("mod.unknownCount")}: ${payload.unknownCount ?? 0}`
+      ].join(" · ");
+    }
+
+    const warningsEl = document.getElementById("mod-list-warnings");
+    if (warningsEl) {
+      const warningCount = Number(payload.warningCount ?? 0);
+      warningsEl.textContent = warningCount > 0
+        ? tr("mod.warningCount").replace("{count}", String(warningCount))
+        : "";
+      warningsEl.style.color = warningCount > 0 ? "var(--warning)" : "";
     }
 
     const isList = modViewMode === "list";
     container.className = isList ? "mod-tiles list-mode compact" : "mod-tiles tiles-mode";
     container.innerHTML = "";
 
-    const mods = payload.mods || [];
+    const mods = Array.isArray(payload.mods) ? payload.mods : [];
     if (!mods.length) {
-      container.innerHTML = `<p class="muted">${tr("mod.none")}</p>`;
-      return;
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = tr("mod.none");
+      container.appendChild(empty);
     }
 
     mods.forEach((mod) => {
       const title = mod.name || mod.modId || mod.workshopId || tr("mod.unknown");
-      const ids = Array.isArray(mod.modIds) && mod.modIds.length
-        ? mod.modIds
-        : (mod.modId ? [mod.modId] : []);
+      const modId = String(mod.modId || "");
       const badge = mod.manualMapping
-        ? `<span class="mod-pack-badge">${tr("modMapping.pack")}</span>`
+        ? `<span class="mod-pack-badge">${tr("mod.statusManual")}</span>`
+        : "";
+      const unconfigured = mod.status === "unconfigured";
+      const linkLabel = unconfigured
+        ? tr("mod.statusUnconfigured")
+        : mod.steamUrl
+          ? tr("mod.openSteam")
+          : mod.status === "local"
+            ? tr("mod.statusLocal")
+            : mod.status === "ambiguous"
+              ? tr("mod.statusAmbiguous")
+              : tr("mod.statusUnknown");
+      const steamLink = mod.steamUrl
+        ? `<a href="#" class="mod-row-steam steam-link">${tr("mod.openSteam")}</a>`
+        : "";
+      const statusNote = unconfigured
+        ? `<span class="muted">${tr("mod.statusUnconfigured")}</span> `
         : "";
 
       if (isList) {
@@ -3370,15 +3545,7 @@
         if (mod.manualMapping) {
           row.classList.add("mod-row-bundle");
         }
-        const idsInline = ids.length
-          ? ids.map((id) => `<code>${escapeHtml(id)}</code>`).join(" · ")
-          : "";
-        const idsLine = ids.length > 1 || mod.manualMapping
-          ? `<div class="mod-row-ids muted">${tr("modMapping.modIdsLabel")}: ${idsInline || "–"}</div>`
-          : "";
-        const steamCell = mod.steamUrl
-          ? `<a href="#" class="mod-row-steam steam-link">${tr("mod.openSteam")}</a>`
-          : `<span class="muted mod-row-steam">${tr("mod.noSteam")}</span>`;
+        const steamCell = `${statusNote}${steamLink || `<span class="muted mod-row-steam">${linkLabel}</span>`}`;
         row.innerHTML = `
           <div class="mod-row-main">
             <span class="mod-row-index">#${mod.index}</span>
@@ -3386,7 +3553,7 @@
             <span class="mod-row-workshop muted"><code>${escapeHtml(mod.workshopId || "–")}</code></span>
             ${steamCell}
           </div>
-          ${idsLine}
+          <div class="mod-row-ids muted">${tr("mod.modId")}: <code>${escapeHtml(modId)}</code></div>
         `;
         const link = row.querySelector(".steam-link");
         if (link) {
@@ -3404,16 +3571,13 @@
       if (mod.manualMapping) {
         card.classList.add("mod-card-pack");
       }
-      const idsHtml = ids.length
-        ? ids.map((id) => `<code>${escapeHtml(id)}</code>`).join(" · ")
-        : "<code>–</code>";
-      const steam = mod.steamUrl
-        ? `<a href="#" data-url="${mod.steamUrl}" class="steam-link">${tr("mod.openSteam")}</a>`
-        : `<span class='muted'>${tr("mod.noSteam")}</span>`;
+      const steam = `${statusNote}${mod.steamUrl
+        ? `<a href="#" class="steam-link">${tr("mod.openSteam")}</a>`
+        : `<span class='muted'>${linkLabel}</span>`}`;
       card.innerHTML = `
         <h4>#${mod.index} ${escapeHtml(title)}${badge}</h4>
-        <div class="muted mod-card-meta">${tr("modMapping.modIdsLabel")}: ${idsHtml}</div>
-        <div class="muted mod-card-meta">Workshop: <code>${escapeHtml(mod.workshopId || "–")}</code></div>
+        <div class="muted mod-card-meta">${tr("mod.modId")}: <code>${escapeHtml(modId)}</code></div>
+        <div class="muted mod-card-meta">${tr("mod.workshopId")}: <code>${escapeHtml(mod.workshopId || "–")}</code></div>
         <div class="mod-card-actions">${steam}</div>
       `;
       const cardLink = card.querySelector(".steam-link");
@@ -3425,6 +3589,54 @@
       }
       container.appendChild(card);
     });
+
+    const workshopOnly = Array.isArray(payload.workshopOnly) ? payload.workshopOnly : [];
+    if (workshopOnly.length) {
+      const details = document.createElement("details");
+      details.className = "mod-workshop-only";
+      const summary = document.createElement("summary");
+      summary.textContent = `${tr("mod.workshopOnly")} (${workshopOnly.length}) — ${tr("mod.workshopOnlyHint")}`;
+      details.appendChild(summary);
+
+      workshopOnly.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "mod-row mod-row-workshop-only";
+        row.innerHTML = `
+          <div class="mod-row-main">
+            <span class="mod-row-index">–</span>
+            <span class="mod-row-title">${escapeHtml(item.name || item.workshopId)}</span>
+            <span class="mod-row-workshop muted"><code>${escapeHtml(item.workshopId)}</code></span>
+            <a href="#" class="mod-row-steam steam-link">${tr("mod.openSteam")}</a>
+          </div>
+        `;
+        row.querySelector(".steam-link")?.addEventListener("click", (e) => {
+          e.preventDefault();
+          sendToCSharp("open_url", { url: item.steamUrl });
+        });
+        details.appendChild(row);
+      });
+      container.appendChild(details);
+    }
+
+    const scanRoots = Array.isArray(payload.scanRoots) ? payload.scanRoots : [];
+    if (scanRoots.length) {
+      const details = document.createElement("details");
+      details.className = "mod-scan-roots";
+      const summary = document.createElement("summary");
+      summary.textContent = tr("mod.scannedFolders").replace(
+        "{count}",
+        String(scanRoots.length)
+      );
+      details.appendChild(summary);
+      const list = document.createElement("ul");
+      for (const root of scanRoots) {
+        const item = document.createElement("li");
+        item.textContent = String(root);
+        list.appendChild(item);
+      }
+      details.appendChild(list);
+      container.appendChild(details);
+    }
   }
 
   function showLanguageModal(openSettingsAfter) {
@@ -3497,7 +3709,10 @@
         }
       });
     }
-    setupModMappingControls();
+    document.getElementById("mod-locate-workshop")?.addEventListener("click", () => {
+      sendToCSharp("select_workshop_folder");
+    });
+    setupModAddControls();
   }
 
   function applyServerControlState() {
@@ -3756,7 +3971,6 @@
     applySchedulerButton(Boolean(payload.schedulerActive));
     applyRestartWarnings(payload);
     applyModUpdateAutoRestart(payload);
-    applyManualModMappings(payload.manualModMappings || []);
 
     setInputValue("settings-server-path", payload.serverPath || "");
     setZomboidDataPathDisplay(payload.zomboidDataPath || "", payload.zomboidPathInfo);
@@ -3879,23 +4093,6 @@
       payload.message || tr(success ? "common.saved" : "common.saveFailed"),
       success
     );
-  }
-
-  function handleCSharpManualModMappingsSaved(message) {
-    const warnings = Array.isArray(message.payload?.warnings) ? message.payload.warnings : [];
-    if (message.payload?.mappings) {
-      applyManualModMappings(message.payload.mappings);
-    }
-    const warnBox = document.getElementById("mod-list-mapping-warnings");
-    if (warnBox) {
-      warnBox.textContent = warnings.join(" ");
-      warnBox.style.color = warnings.length ? "var(--warning)" : "";
-    }
-    showToast(
-      warnings.length ? `${tr("modMapping.saved")} ${warnings[0]}` : tr("modMapping.saved"),
-      warnings.length === 0
-    );
-    return;
   }
 
   function handleCSharpSchedulerStatus(message) {
@@ -4099,6 +4296,26 @@
 
   function handleCSharpModListData(message) {
     renderModList(message.payload);
+    return;
+  }
+
+  function handleCSharpModListScanStatus(message) {
+    const payload = message.payload || {};
+    const status = document.getElementById("mod-list-scan-status");
+    if (status) {
+      status.textContent = payload.message || "";
+      status.style.color = payload.searching ? "" : "var(--warning)";
+    }
+    return;
+  }
+
+  function handleCSharpModAddStatus(message) {
+    handleModAddStatus(message.payload || {});
+    return;
+  }
+
+  function handleCSharpModAddResult(message) {
+    handleModAddResult(message.payload || {});
     return;
   }
 
@@ -4454,6 +4671,7 @@
     const path = payload.path || "";
     const entries = payload.entries || [];
     currentIniPath = path;
+    currentIniStamp = String(payload.stamp || "");
     currentIniEntries = entries;
     setInputValue("ini-file-path", path);
     setConfigFileLabel(path);
@@ -4466,6 +4684,9 @@
   }
 
   function handleCSharpIniSaved(message) {
+    if (message.payload?.success && message.payload?.stamp) {
+      currentIniStamp = String(message.payload.stamp);
+    }
     handleConfigSaveResult(message, "config-categories-container", iniSaveState);
   }
 
@@ -4479,7 +4700,6 @@
     ["mod_update_check_result", handleCSharpModUpdateCheckResult],
     ["mod_update_auto_restart_saved", handleCSharpModUpdateAutoRestartSaved],
     ["restart_warnings_saved", handleCSharpRestartWarningsSaved],
-    ["manual_mod_mappings_saved", handleCSharpManualModMappingsSaved],
     ["scheduler_status", handleCSharpSchedulerStatus],
     ["rcon_response", handleCSharpRconResponse],
     ["app_info", handleCSharpAppInfo],
@@ -4495,6 +4715,9 @@
     ["rcon_test_result", handleCSharpRconTestResult],
     ["first_start", handleCSharpFirstStart],
     ["mod_list_data", handleCSharpModListData],
+    ["mod_list_scan_status", handleCSharpModListScanStatus],
+    ["mod_add_status", handleCSharpModAddStatus],
+    ["mod_add_result", handleCSharpModAddResult],
     ["language_saved", handleCSharpLanguageSaved],
     ["server_console", handleCSharpServerConsole],
     ["server_action_result", handleCSharpServerActionResult],
