@@ -1158,11 +1158,15 @@
 
     toggleBtn.dataset.active = isActive ? "1" : "0";
     toggleBtn.classList.remove("success", "danger");
+    const label = document.getElementById("scheduler-toggle-label");
+    const icon = document.getElementById("scheduler-toggle-icon");
     if (isActive) {
-      toggleBtn.textContent = tr("restarts.stopScheduler");
+      if (label) label.textContent = tr("restarts.stopScheduler");
+      if (icon) icon.setAttribute("href", "#i-square");
       toggleBtn.classList.add("btn", "danger");
     } else {
-      toggleBtn.textContent = tr("restarts.startScheduler");
+      if (label) label.textContent = tr("restarts.startScheduler");
+      if (icon) icon.setAttribute("href", "#i-play");
       toggleBtn.classList.add("btn", "success");
     }
   }
