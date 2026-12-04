@@ -28,8 +28,8 @@
 - **UI refresh** — a rebuilt EXE with the same version reloads the embedded UI instead of serving stale files
 - **RCON-optional setups** — status falls back to the server log when RCON is disabled or unavailable instead of waiting for a marker in the wrong folder
 - **Unverified status** — if the process is running but readiness cannot be confirmed, the dashboard and sidebar say so instead of staying orange forever
-- **Data folder auto-detection** — when the Zomboid data folder is empty, Log Viewer, backups, and Settings use the selected/BAT `-cachedir`, `<ServerPath>\Zomboid`, or a neighboring `Zomboid` folder for a nested `server` install; Settings shows the detected path and its source
-- **Explicit data path** — a configured Zomboid data folder is still kept when temporarily unavailable; if it points to the server install folder, Settings shows the detected data folder and a **Use auto** action instead of forcing manual typing
+- **Data folder auto-detection** — when the Zomboid data folder is empty, Log Viewer, backups, and Settings use the selected/BAT `-cachedir`, `<ServerPath>\Zomboid`, or a neighboring `Zomboid` folder for a nested `server` install; Settings shows the detected path directly in the field and names its source
+- **Explicit data path** — a configured Zomboid data folder is still kept when temporarily unavailable; if it points to the server install folder, Settings shows the detected data folder and a **Use auto** action instead of forcing manual typing, and the action is hidden when the manual folder already matches auto-detection
 - **Server address** — the dashboard shows the game address from `server_browser_announced_ip` or `PublicIP` using `DefaultPort` (no `UDPPort` fallback) and brackets IPv6 hosts; otherwise it labels the RCON endpoint explicitly
 - **Start button** — disabled and visibly greyed out (`aria-disabled`) while the server is online, starting, or its readiness is unverified; enabled again in `offline`
 - **Stale updates** — late status and process-exit events from a previous launch no longer trigger false Discord notices or crash records

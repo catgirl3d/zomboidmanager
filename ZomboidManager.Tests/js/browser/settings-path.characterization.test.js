@@ -82,11 +82,15 @@ describe("settings Zomboid data path characterization", () => {
     await app.close();
   });
 
-  test("auto path is shown separately and Save does not persist it", async () => {
+  test("auto path is shown in the field and Save does not persist it", async () => {
     assert.equal(await app.page.locator("#settings-zomboid-path-hint-row").isHidden(), true);
     await app.send(settingsData());
 
-    assert.equal(await app.value("#settings-zomboid-path"), "");
+    assert.equal(await app.value("#settings-zomboid-path"), "C:\\PZ\\Zomboid");
+    assert.equal(
+      await app.page.locator("#settings-zomboid-path").getAttribute("data-auto"),
+      "true"
+    );
     assert.match(await app.text("#settings-zomboid-path-hint"), /Auto:.*Zomboid/);
     assert.equal(await app.page.locator("#settings-zomboid-path-hint-row").isHidden(), false);
     assert.equal(await app.page.locator("#settings-zomboid-use-auto").isHidden(), true);
@@ -184,9 +188,37 @@ describe("settings Zomboid data path characterization", () => {
       }
     });
 
-    assert.equal(await app.value("#settings-zomboid-path"), "");
+    assert.equal(await app.value("#settings-zomboid-path"), "C:\\PZ\\Zomboid");
+    assert.equal(
+      await app.page.locator("#settings-zomboid-path").getAttribute("data-auto"),
+      "true"
+    );
     assert.equal(await app.value("#settings-rcon-host"), "10.0.0.5");
     assert.match(await app.text("#settings-zomboid-path-hint"), /Auto:.*Zomboid/);
+  });
+
+  test("manual path matching auto does not offer Use auto", async () => {
+    await app.send(settingsData({
+      zomboidDataPath: "C:\\PZ\\Zomboid",
+      zomboidPathInfo: {
+        effectivePath: "C:\\PZ\\Zomboid",
+        source: "manual selection",
+        isAuto: false,
+        hint: "This folder matches the auto-detected data folder.",
+        warning: "",
+        suggestedPath: "",
+        suggestedSource: "",
+        showUseAuto: false
+      }
+    }));
+
+    assert.equal(await app.value("#settings-zomboid-path"), "C:\\PZ\\Zomboid");
+    assert.equal(
+      await app.page.locator("#settings-zomboid-path").getAttribute("data-auto"),
+      "false"
+    );
+    assert.match(await app.text("#settings-zomboid-path-hint"), /matches the auto-detected/);
+    assert.equal(await app.page.locator("#settings-zomboid-use-auto").isHidden(), true);
   });
 
   test("server folder change clears stale launcher and folder browse shows pending selection", async () => {
