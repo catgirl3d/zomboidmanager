@@ -26,6 +26,8 @@ public class AppConfig
 
     public string ZomboidUserPath { get; set; } = string.Empty;
     public string ZomboidDataPath { get; set; } = string.Empty;
+    /// <summary>Optional explicit steamapps/workshop/content/108600 path for non-default Steam libraries.</summary>
+    public string WorkshopContentPath { get; set; } = string.Empty;
     public string LastIniFilePath { get; set; } = string.Empty;
     /// <summary>UI language: de or en. Empty = not chosen yet (first-run modal).</summary>
     public string UiLanguage { get; set; } = string.Empty;

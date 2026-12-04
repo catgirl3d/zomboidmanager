@@ -2,18 +2,6 @@ using System.Text.Json;
 
 namespace ZomboidManager;
 
-public sealed class ModListDisplayItem
-{
-    public int Index { get; init; }
-    public string WorkshopId { get; init; } = "";
-    public string ModId { get; init; } = "";
-    public List<string> ModIds { get; init; } = new();
-    public bool Grouped { get; init; }
-    public bool ManualMapping { get; init; }
-    public string SteamUrl { get; init; } = "";
-    public string Name { get; init; } = "";
-}
-
 /// <summary>
 /// Optional 1:N Workshop → Mod ID associations. Unmapped items keep the old 1:1 index pairing.
 /// </summary>
@@ -57,6 +45,53 @@ public static class ManualModMappingHelper
 
         return Normalize(mappings).FirstOrDefault(m =>
             string.Equals(m.WorkshopId, id, StringComparison.Ordinal));
+    }
+
+    public static ManualModMapping? FindByModId(
+        IEnumerable<ManualModMapping>? mappings,
+        string modId)
+    {
+        string id = (modId ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(id))
+            return null;
+
+        return Normalize(mappings).FirstOrDefault(m =>
+            m.ModIds.Contains(id, StringComparer.OrdinalIgnoreCase));
+    }
+
+    public static List<ManualModMapping> Upsert(
+        IEnumerable<ManualModMapping>? mappings,
+        string workshopId,
+        IEnumerable<string>? modIds,
+        string? displayName)
+    {
+        string id = (workshopId ?? string.Empty).Trim();
+        List<ManualModMapping> normalized = Normalize(mappings);
+        if (string.IsNullOrWhiteSpace(id))
+            return normalized;
+
+        List<string> incomingModIds = (modIds ?? Array.Empty<string>())
+            .Select(value => (value ?? string.Empty).Trim())
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (incomingModIds.Count == 0)
+        {
+            // An empty selection must not erase an existing manual link.
+            return normalized;
+        }
+
+        var result = normalized
+            .Where(m => !string.Equals(m.WorkshopId, id, StringComparison.Ordinal))
+            .ToList();
+        result.Add(new ManualModMapping
+        {
+            WorkshopId = id,
+            DisplayName = (displayName ?? string.Empty).Trim(),
+            ModIds = incomingModIds
+        });
+
+        return result;
     }
 
     /// <summary>
@@ -121,83 +156,6 @@ public static class ManualModMappingHelper
             .ToList();
     }
 
-    public static List<ModListDisplayItem> BuildDisplayItems(
-        IReadOnlyList<string> workshopIds,
-        IReadOnlyList<string> modIds,
-        IEnumerable<ManualModMapping>? mappings)
-    {
-        List<string> workshops = (workshopIds ?? Array.Empty<string>())
-            .Select(id => (id ?? string.Empty).Trim())
-            .Where(id => !string.IsNullOrWhiteSpace(id))
-            .ToList();
-        List<string> mods = (modIds ?? Array.Empty<string>())
-            .Select(id => (id ?? string.Empty).Trim())
-            .Where(id => !string.IsNullOrWhiteSpace(id))
-            .ToList();
-
-        List<ManualModMapping> normalized = Normalize(mappings);
-        var consumedWorkshops = new HashSet<string>(StringComparer.Ordinal);
-        var consumedMods = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var items = new List<ModListDisplayItem>();
-        int index = 1;
-
-        foreach (ManualModMapping mapping in normalized)
-        {
-            if (!workshops.Contains(mapping.WorkshopId, StringComparer.Ordinal))
-                continue;
-
-            consumedWorkshops.Add(mapping.WorkshopId);
-            foreach (string modId in mapping.ModIds)
-            {
-                if (mods.Contains(modId, StringComparer.OrdinalIgnoreCase))
-                    consumedMods.Add(modId);
-            }
-
-            string name = !string.IsNullOrWhiteSpace(mapping.DisplayName)
-                ? mapping.DisplayName
-                : (mapping.ModIds.Count > 0 ? mapping.ModIds[0] : mapping.WorkshopId);
-
-            items.Add(new ModListDisplayItem
-            {
-                Index = index++,
-                WorkshopId = mapping.WorkshopId,
-                ModId = mapping.ModIds.Count > 0 ? string.Join("; ", mapping.ModIds) : "",
-                ModIds = mapping.ModIds.ToList(),
-                Grouped = mapping.ModIds.Count > 1,
-                ManualMapping = true,
-                SteamUrl = SteamUrl(mapping.WorkshopId),
-                Name = name
-            });
-        }
-
-        List<string> leftoverWorkshops = workshops
-            .Where(id => !consumedWorkshops.Contains(id))
-            .ToList();
-        List<string> leftoverMods = mods
-            .Where(id => !consumedMods.Contains(id))
-            .ToList();
-
-        int leftoverCount = Math.Max(leftoverWorkshops.Count, leftoverMods.Count);
-        for (int i = 0; i < leftoverCount; i++)
-        {
-            string workshopId = i < leftoverWorkshops.Count ? leftoverWorkshops[i] : "";
-            string modId = i < leftoverMods.Count ? leftoverMods[i] : "";
-            items.Add(new ModListDisplayItem
-            {
-                Index = index++,
-                WorkshopId = workshopId,
-                ModId = modId,
-                ModIds = string.IsNullOrWhiteSpace(modId) ? new List<string>() : new List<string> { modId },
-                Grouped = false,
-                ManualMapping = false,
-                SteamUrl = SteamUrl(workshopId),
-                Name = string.IsNullOrWhiteSpace(modId) ? workshopId : modId
-            });
-        }
-
-        return items;
-    }
-
     public static object ToUiPayload(ManualModMapping mapping) => new
     {
         workshopId = mapping.WorkshopId,
@@ -205,22 +163,10 @@ public static class ManualModMappingHelper
         displayName = mapping.DisplayName
     };
 
-    public static object ToUiPayload(ModListDisplayItem item) => new
-    {
-        index = item.Index,
-        workshopId = item.WorkshopId,
-        modId = item.ModId,
-        modIds = item.ModIds,
-        grouped = item.Grouped,
-        manualMapping = item.ManualMapping,
-        steamUrl = item.SteamUrl,
-        name = item.Name
-    };
-
-    private static string SteamUrl(string workshopId) =>
+    public static string SteamUrl(string? workshopId) =>
         string.IsNullOrWhiteSpace(workshopId)
             ? ""
-            : $"https://steamcommunity.com/sharedfiles/filedetails/?id={workshopId}";
+            : $"https://steamcommunity.com/sharedfiles/filedetails/?id={workshopId.Trim()}";
 
     public static void RunSelfTest()
     {
@@ -232,49 +178,51 @@ public static class ManualModMappingHelper
 
         try
         {
+            var scan = new ModWorkshopScanResult(new[]
+            {
+                new ModWorkshopCandidate(
+                    "ZombieDismembermentB42",
+                    "3811483602",
+                    "Zombie Dismemberment",
+                    ModMetadataSource.WorkshopContent,
+                    SourcePath: "")
+            });
+
+            ModListPresentation presentation = ModListPresenter.Build(
+                new[] { "111", "3811483602" },
+                new[] { "LocalMod", "ZombieDismembermentB42" },
+                scan,
+                Array.Empty<ManualModMapping>());
+
+            bool orderOk = presentation.Rows.Count == 2
+                && presentation.Rows[0].ModId == "LocalMod"
+                && presentation.Rows[0].Status == "unknown"
+                && presentation.Rows[1].ModId == "ZombieDismembermentB42"
+                && presentation.Rows[1].WorkshopId == "3811483602"
+                && presentation.Rows[1].Status == "linked";
+            bool workshopOnlyOk = presentation.WorkshopOnly.Count == 1
+                && presentation.WorkshopOnly[0].WorkshopId == "111";
+
             var mapping = new ManualModMapping
             {
-                WorkshopId = "111",
-                DisplayName = "Spongie's Character Customisation",
-                ModIds = new List<string> { "ModA", "ModB", "ModC", "ModD", "ModE" }
+                WorkshopId = "3811483602",
+                DisplayName = "Zombie Dismemberment",
+                ModIds = new List<string> { "ZombieDismembermentB42" }
             };
-
-            List<ModListDisplayItem> items = BuildDisplayItems(
-                new[] { "111", "222" },
-                new[] { "ModA", "ModB", "ModC", "ModD", "ModE", "OtherMod" },
+            string label = FormatUpdateLabel(
+                "3811483602",
+                "Steam Title Ignored When Named",
                 new[] { mapping });
+            bool labelOk = label == "Zombie Dismemberment (ZombieDismembermentB42)";
 
-            bool groupedOk = items.Count == 2
-                && items[0].ManualMapping
-                && items[0].Grouped
-                && items[0].Name == "Spongie's Character Customisation"
-                && items[0].ModIds.Count == 5
-                && items[0].ModIds.SequenceEqual(new[] { "ModA", "ModB", "ModC", "ModD", "ModE" })
-                && items[1].WorkshopId == "222"
-                && items[1].ModId == "OtherMod"
-                && !items[1].ManualMapping;
-
-            List<ModListDisplayItem> unmapped = BuildDisplayItems(
-                new[] { "111", "222" },
-                new[] { "ModA", "ModB" },
-                Array.Empty<ManualModMapping>());
-            bool oneToOneOk = unmapped.Count == 2
-                && unmapped[0].ModId == "ModA"
-                && unmapped[1].ModId == "ModB"
-                && !unmapped[0].ManualMapping;
-
-            string label = FormatUpdateLabel("111", "Steam Title Ignored When Named", new[] { mapping });
-            bool labelOk = label == "Spongie's Character Customisation (ModA, ModB, ModC, ModD, ModE)";
-
-            string unmappedLabel = FormatUpdateLabel("222", "Plain Mod", Array.Empty<ManualModMapping>());
+            string unmappedLabel = FormatUpdateLabel("111", "Plain Mod", Array.Empty<ManualModMapping>());
             bool unmappedLabelOk = unmappedLabel == "Plain Mod";
 
             string discord = DiscordEventCatalog.ApplyTemplate(
                 "🔔 **Game Server** – Mod Update: {mods}",
                 new Dictionary<string, string> { ["mods"] = label });
-            bool discordOk = discord.Contains("Spongie's Character Customisation", StringComparison.Ordinal)
-                && discord.Contains("ModA", StringComparison.Ordinal)
-                && discord.Contains("ModE", StringComparison.Ordinal);
+            bool discordOk = discord.Contains("Zombie Dismemberment", StringComparison.Ordinal)
+                && discord.Contains("ZombieDismembermentB42", StringComparison.Ordinal);
 
             List<string> warnings = WarnModIdsNotInConfiguredList(
                 new[]
@@ -287,15 +235,15 @@ public static class ManualModMappingHelper
                         DisplayName = "Broken"
                     }
                 },
-                new[] { "ModA", "ModB", "ModC", "ModD", "ModE" });
+                new[] { "ZombieDismembermentB42" });
             bool warnOk = warnings.Count == 1 && warnings[0].Contains("TypoMod", StringComparison.Ordinal);
 
-            bool ok = groupedOk && oneToOneOk && labelOk && unmappedLabelOk && discordOk && warnOk;
+            bool ok = orderOk && workshopOnlyOk && labelOk && unmappedLabelOk && discordOk && warnOk;
             File.WriteAllText(outPath, JsonSerializer.Serialize(new
             {
                 ok,
-                groupedOk,
-                oneToOneOk,
+                orderOk,
+                workshopOnlyOk,
                 labelOk,
                 unmappedLabelOk,
                 discordOk,
@@ -303,7 +251,12 @@ public static class ManualModMappingHelper
                 label,
                 discord,
                 warnings,
-                groupedNames = items.Select(i => i.Name).ToList()
+                rows = presentation.Rows.Select(row => new
+                {
+                    row.ModId,
+                    row.WorkshopId,
+                    row.Status
+                }).ToList()
             }, new JsonSerializerOptions { WriteIndented = true }));
             Environment.ExitCode = ok ? 0 : 1;
         }

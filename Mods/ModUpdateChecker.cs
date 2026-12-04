@@ -5,6 +5,12 @@ using System.Text.Json.Serialization;
 
 namespace ZomboidManager;
 
+public sealed record WorkshopFileInfo(
+    string WorkshopId,
+    string Title,
+    string Description,
+    long TimeUpdated);
+
 /// <summary>
 /// Detects Steam Workshop mod updates via GetPublishedFileDetails (no API key).
 /// State is stored under LocalAppData\ZomboidManager\mod_update_state.json.
@@ -37,6 +43,51 @@ public static class ModUpdateChecker
     };
 
     public static string StateFilePath => StatePath;
+
+    /// <summary>
+    /// Reads the public Workshop title/description for one item. Used by the Mod Manager
+    /// add flow as a hint, never as the source of truth for the item's Mod IDs.
+    /// </summary>
+    public static async Task<WorkshopFileInfo?> GetWorkshopFileInfoAsync(string workshopId)
+    {
+        string id = (workshopId ?? string.Empty).Trim();
+        IReadOnlyList<WorkshopFileInfo> details =
+            await GetWorkshopFileInfosAsync(new[] { id }).ConfigureAwait(false);
+        return details.FirstOrDefault(detail =>
+            string.Equals(detail.WorkshopId, id, StringComparison.Ordinal));
+    }
+
+    public static async Task<IReadOnlyList<WorkshopFileInfo>> GetWorkshopFileInfosAsync(
+        IEnumerable<string> workshopIds)
+    {
+        List<string> ids = (workshopIds ?? Array.Empty<string>())
+            .Select(id => (id ?? string.Empty).Trim())
+            .Where(ModWorkshopScanner.IsNumericWorkshopId)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (ids.Count == 0)
+            return Array.Empty<WorkshopFileInfo>();
+
+        try
+        {
+            List<WorkshopFileDetails> details = await FetchDetailsAsync(ids)
+                .ConfigureAwait(false);
+            return details
+                .Where(detail => !string.IsNullOrWhiteSpace(detail.PublishedFileId))
+                .Select(detail => new WorkshopFileInfo(
+                    detail.PublishedFileId,
+                    string.IsNullOrWhiteSpace(detail.Title)
+                        ? detail.PublishedFileId
+                        : detail.Title.Trim(),
+                    detail.FileDescription ?? "",
+                    detail.TimeUpdated))
+                .ToList();
+        }
+        catch
+        {
+            return Array.Empty<WorkshopFileInfo>();
+        }
+    }
 
     /// <summary>
     /// Fetches current Workshop timestamps, returns display names of mods newer than stored state,
@@ -370,6 +421,9 @@ public static class ModUpdateChecker
         public int Result { get; set; }
 
         public string? Title { get; set; }
+
+        [JsonPropertyName("file_description")]
+        public string? FileDescription { get; set; }
 
         [JsonPropertyName("time_updated")]
         public long TimeUpdated { get; set; }

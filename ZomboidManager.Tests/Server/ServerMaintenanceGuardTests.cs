@@ -21,6 +21,17 @@ public class ServerMaintenanceGuardTests
     }
 
     [Fact]
+    public void IsActive_ReportsAWorkshopDownloadInFlight()
+    {
+        Assert.True(ServerMaintenanceGuard.IsActive(
+            false,
+            false,
+            false,
+            false,
+            modWorkshopDownloadInFlight: true));
+    }
+
+    [Fact]
     public void IsActive_IsFalseWhenNoOperationRuns()
     {
         Assert.False(ServerMaintenanceGuard.IsActive(false, false, false, false));

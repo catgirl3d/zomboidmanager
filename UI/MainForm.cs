@@ -445,6 +445,22 @@ public partial class MainForm : Form
                     HandleGetModList();
                     break;
 
+                case "select_workshop_folder":
+                    HandleSelectWorkshopFolder();
+                    break;
+
+                case "preview_add_mod":
+                    _ = HandlePreviewAddModAsync(message.Data);
+                    break;
+
+                case "apply_add_mod":
+                    HandleApplyAddMod(message.Data);
+                    break;
+
+                case "cancel_add_mod":
+                    HandleCancelAddMod();
+                    break;
+
                 case "open_donate":
                     OpenExternalUrl(DonateUrl);
                     break;
@@ -737,7 +753,7 @@ public partial class MainForm : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         bool userClosing = e.CloseReason == CloseReason.UserClosing;
-        bool maintenanceActive = IsServerMaintenanceActive;
+        bool maintenanceActive = IsServerMaintenanceActiveForClose;
         bool serverRunning = !_allowClose
             && userClosing
             && !maintenanceActive

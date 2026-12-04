@@ -8,6 +8,16 @@ namespace ZomboidManager;
 
 public partial class MainForm
 {
+    private bool _modAddInFlight;
+    private bool _modAddDownloadInFlight;
+    private bool _modAddDownloadUnconfirmed;
+    private CancellationTokenSource? _modAddCts;
+    private ModAddPreviewSession? _modAddPreviewSession;
+    private int _modListGeneration;
+    private readonly Dictionary<string, WorkshopFileInfo?> _modWorkshopInfoCache =
+        new(StringComparer.Ordinal);
+    private readonly List<string> _discoveredWorkshopRoots = new();
+
     private void HandleGetModList()
     {
         try
@@ -27,17 +37,22 @@ public partial class MainForm
             Dictionary<string, string> raw = IniManager.ReadIni(path);
             (List<string> workshopIds, List<string> modIds) = IniManager.ParseModLists(raw);
             List<ManualModMapping> mappings = ManualModMappingHelper.Normalize(_config.ManualModMappings);
-            List<ModListDisplayItem> items = ManualModMappingHelper.BuildDisplayItems(workshopIds, modIds, mappings);
+            ModWorkshopScanResult scan = ModWorkshopScanner.Scan(_config);
+            var stamp = new FileInfo(path);
+            long iniLength = stamp.Length;
+            DateTime iniWriteTime = stamp.LastWriteTimeUtc;
 
-            SendToWeb("mod_list_data", new
-            {
-                success = true,
+            SendModListPayload(path, workshopIds, modIds, mappings, scan);
+            int generation = ++_modListGeneration;
+            _ = EnrichModListAsync(
                 path,
-                workshopCount = workshopIds.Count,
-                modCount = modIds.Count,
-                mappings = mappings.Select(ManualModMappingHelper.ToUiPayload),
-                mods = items.Select(ManualModMappingHelper.ToUiPayload)
-            });
+                iniLength,
+                iniWriteTime,
+                workshopIds,
+                modIds,
+                mappings,
+                scan,
+                generation);
         }
         catch (Exception ex)
         {
@@ -48,6 +63,194 @@ public partial class MainForm
                 mods = Array.Empty<object>()
             });
         }
+    }
+
+    private void SendModListPayload(
+        string path,
+        IReadOnlyList<string> workshopIds,
+        IReadOnlyList<string> modIds,
+        IReadOnlyList<ManualModMapping> mappings,
+        ModWorkshopScanResult scan)
+    {
+        ModListPresentation presentation = ModListPresenter.Build(
+            workshopIds,
+            modIds,
+            scan,
+            mappings);
+
+        SendToWeb("mod_list_data", new
+        {
+            success = true,
+            path,
+            workshopCount = workshopIds.Count,
+            modCount = modIds.Count,
+            linkedCount = presentation.Rows.Count(row =>
+                row.Status is "linked" or "manual"),
+            localCount = presentation.Rows.Count(row => row.Status == "local"),
+            unconfiguredCount = presentation.Rows.Count(row =>
+                row.Status == "unconfigured"),
+            unknownCount = presentation.Rows.Count(row =>
+                row.Status is "unknown" or "ambiguous"),
+            mappings = mappings.Select(ManualModMappingHelper.ToUiPayload),
+            mods = presentation.Rows.Select(ModListPresenter.ToUiPayload),
+            workshopOnly = presentation.WorkshopOnly.Select(ModListPresenter.ToUiPayload),
+            scanRoots = scan.ScannedRoots,
+            warningCount = presentation.Warnings.Count
+        });
+    }
+
+    private async Task EnrichModListAsync(
+        string path,
+        long iniLength,
+        DateTime iniWriteTimeUtc,
+        IReadOnlyList<string> workshopIds,
+        IReadOnlyList<string> modIds,
+        IReadOnlyList<ManualModMapping> mappings,
+        ModWorkshopScanResult scan,
+        int generation)
+    {
+        try
+        {
+            bool hasWorkshopMetadata = scan.All.Any(candidate =>
+                !string.IsNullOrWhiteSpace(candidate.WorkshopId));
+            if (!hasWorkshopMetadata)
+            {
+                SendToWeb("mod_list_scan_status", new
+                {
+                    searching = true,
+                    message = Ui("mod.searchingWorkshopFolder")
+                });
+
+                IReadOnlyList<string> discovered = _discoveredWorkshopRoots.Count > 0
+                    ? _discoveredWorkshopRoots.ToList()
+                    : await Task.Run(ModWorkshopScanner.FindWorkshopContentRootsOnFixedDrives)
+                        .ConfigureAwait(true);
+
+                foreach (string root in discovered)
+                {
+                    if (!_discoveredWorkshopRoots.Contains(
+                            root,
+                            StringComparer.OrdinalIgnoreCase))
+                    {
+                        _discoveredWorkshopRoots.Add(root);
+                    }
+                }
+
+                if (_discoveredWorkshopRoots.Count > 0)
+                {
+                    ModWorkshopScanResult rescanned =
+                        ModWorkshopScanner.ScanWithExtraWorkshopRoots(
+                            _config,
+                            _discoveredWorkshopRoots);
+                    if (rescanned.All.Count > scan.All.Count)
+                    {
+                        scan = rescanned;
+                        if (IsCurrentModListState(path, iniLength, iniWriteTimeUtc, generation))
+                            SendModListPayload(path, workshopIds, modIds, mappings, scan);
+                    }
+                }
+
+                SendToWeb("mod_list_scan_status", new
+                {
+                    searching = false,
+                    message = _discoveredWorkshopRoots.Count > 0
+                        ? ""
+                        : Ui("mod.workshopFolderNotFound")
+                });
+            }
+
+            List<string> unresolved = workshopIds
+                .Where(id => scan.FindByWorkshopId(id).Count == 0)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (unresolved.Count == 0)
+                return;
+
+            var details = new List<WorkshopFileInfo>();
+            var toFetch = new List<string>();
+            foreach (string id in unresolved)
+            {
+                if (_modWorkshopInfoCache.TryGetValue(id, out WorkshopFileInfo? cached))
+                {
+                    if (cached is not null)
+                        details.Add(cached);
+                    continue;
+                }
+
+                toFetch.Add(id);
+            }
+
+            if (toFetch.Count > 0)
+            {
+                IReadOnlyList<WorkshopFileInfo> fetched =
+                    await ModUpdateChecker.GetWorkshopFileInfosAsync(toFetch)
+                        .ConfigureAwait(true);
+                foreach (WorkshopFileInfo detail in fetched)
+                    _modWorkshopInfoCache[detail.WorkshopId] = detail;
+                details.AddRange(fetched);
+            }
+
+            if (details.Count == 0)
+                return;
+
+            ModWorkshopScanResult enriched =
+                ModWorkshopScanner.MergeSteamDescriptionCandidates(scan, details, modIds);
+            if (enriched.All.Count == scan.All.Count)
+                return;
+            if (!IsCurrentModListState(path, iniLength, iniWriteTimeUtc, generation))
+                return;
+
+            SendModListPayload(path, workshopIds, modIds, mappings, enriched);
+        }
+        catch
+        {
+            // Auto-discovery and Steam metadata are fallbacks; keep the local list.
+        }
+    }
+
+    private bool IsCurrentModListState(
+        string path,
+        long iniLength,
+        DateTime iniWriteTimeUtc,
+        int generation)
+    {
+        if (generation != _modListGeneration)
+            return false;
+        if (!string.Equals(path, _config.LastIniFilePath, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var current = new FileInfo(path);
+        return current.Exists
+               && current.Length == iniLength
+               && current.LastWriteTimeUtc == iniWriteTimeUtc;
+    }
+
+    private void HandleSelectWorkshopFolder()
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = Ui("mods.selectWorkshopFolder"),
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = false,
+            SelectedPath = Directory.Exists(_config.WorkshopContentPath)
+                ? _config.WorkshopContentPath
+                : ""
+        };
+
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        string normalized = ModWorkshopScanner.NormalizeWorkshopContentPath(
+            dialog.SelectedPath);
+        if (string.IsNullOrWhiteSpace(normalized) || !Directory.Exists(normalized))
+        {
+            SendToWeb("log", Ui("mods.workshopFolderInvalid"));
+            return;
+        }
+
+        _config.WorkshopContentPath = normalized;
+        ConfigManager.SaveImmediately(_config);
+        HandleGetModList();
     }
 
     private List<string> GetConfiguredWorkshopIds()
@@ -625,6 +828,421 @@ public partial class MainForm
         ModUpdateChecker.ModUpdateCheckResult? check = _deferredModUpdateCheck;
         _deferredModUpdateCheck = null;
         check?.Commit(msg => SendToWeb("log", msg));
+    }
+
+    private async Task HandlePreviewAddModAsync(JsonElement data)
+    {
+        long requestId = ReadModAddLong(data, "requestId");
+        if (_modAddInFlight)
+        {
+            SendModAddBusy(requestId);
+            return;
+        }
+
+        _modAddInFlight = true;
+        _modAddPreviewSession = null;
+        try
+        {
+            string input = ReadModAddString(data, "input");
+            string? workshopId = ModWorkshopScanner.ParseWorkshopId(input);
+            if (workshopId is null)
+            {
+                SendModAddError(Ui("modAdd.invalidId"), requestId: requestId);
+                return;
+            }
+
+            string iniPath = _config.LastIniFilePath;
+            if (string.IsNullOrWhiteSpace(iniPath) || !File.Exists(iniPath))
+            {
+                SendModAddError(Ui("modAdd.noIni"), workshopId, requestId);
+                return;
+            }
+
+            SendToWeb("mod_add_status", new
+            {
+                phase = "checking",
+                workshopId,
+                requestId
+            });
+
+            ModWorkshopScanResult scan = ModWorkshopScanner.Scan(_config);
+            IReadOnlyList<ModWorkshopCandidate> found = scan.FindByWorkshopId(workshopId);
+            var warnings = new List<string>();
+            bool downloaded = false;
+            string? downloadMessage = null;
+
+            if (found.Count == 0)
+            {
+                if (string.IsNullOrWhiteSpace(_config.SteamCmdPath)
+                    || !File.Exists(_config.SteamCmdPath))
+                {
+                    warnings.Add(Ui("modAdd.steamCmdMissing"));
+                }
+                else if (!TryEnsureServerStopped(out _))
+                {
+                    warnings.Add(Ui("modAdd.stopForDownload"));
+                }
+                else
+                {
+                    _modAddCts = new CancellationTokenSource();
+                    SendToWeb("mod_add_status", new
+                    {
+                        phase = "downloading",
+                        workshopId,
+                        requestId
+                    });
+
+                    _modAddDownloadInFlight = true;
+                    WorkshopDownloadResult download;
+                    try
+                    {
+                        download = await WorkshopDownloader.DownloadAsync(
+                            _config.SteamCmdPath,
+                            workshopId,
+                            WorkshopDownloader.DefaultTimeout,
+                            line => SendToWeb("log", line),
+                            _modAddCts.Token).ConfigureAwait(true);
+                    }
+                    finally
+                    {
+                        _modAddDownloadInFlight = false;
+                    }
+
+                    _modAddDownloadUnconfirmed = download.ProcessStillRunning;
+                    if (download.ProcessStillRunning)
+                        warnings.Add(Ui("modAdd.downloadStillRunning"));
+                    if (download.Cancelled)
+                    {
+                        SendModAddError(
+                            Ui("modAdd.downloadCancelled"),
+                            workshopId,
+                            requestId);
+                        return;
+                    }
+
+                    downloaded = download.Success;
+                    downloadMessage = download.Success
+                        ? Ui("modAdd.downloadDone")
+                        : download.Cancelled
+                            ? Ui("modAdd.downloadCancelled")
+                            : Ui("modAdd.downloadFailed", download.Message);
+                    if (!download.Success)
+                        warnings.Add(downloadMessage);
+                    else
+                    {
+                        scan = ModWorkshopScanner.Scan(_config);
+                        found = scan.FindByWorkshopId(workshopId);
+                        if (found.Count == 0
+                            && !string.IsNullOrWhiteSpace(download.ContentPath)
+                            && Directory.Exists(download.ContentPath))
+                        {
+                            found = ModWorkshopScanner.ReadWorkshopItem(
+                                download.ContentPath,
+                                workshopId);
+                        }
+                    }
+                }
+            }
+
+            WorkshopFileInfo? info = await ModUpdateChecker
+                .GetWorkshopFileInfoAsync(workshopId)
+                .ConfigureAwait(true);
+            IReadOnlyList<string> suggestions =
+                ModWorkshopScanner.ParseModIdSuggestions(info?.Description);
+            ModAddPreview preview = ModAddPlanner.Build(
+                workshopId,
+                info?.Title,
+                found,
+                suggestions,
+                GetConfiguredModIds(),
+                GetConfiguredWorkshopIds());
+
+            if (preview.UsesSteamSuggestions)
+                warnings.Add(Ui("modAdd.steamSuggestionWarning"));
+            if (preview.NeedsManualModIds)
+                warnings.Add(Ui("modAdd.needsManualModIds"));
+            foreach (string warning in scan.Warnings)
+                SendToWeb("log", warning);
+            if (scan.Warnings.Count > 0)
+                warnings.Add(Ui("modAdd.scanWarnings"));
+
+            var iniInfo = new FileInfo(iniPath);
+            string previewId = Guid.NewGuid().ToString("N");
+            _modAddPreviewSession = new ModAddPreviewSession(
+                previewId,
+                Path.GetFullPath(iniPath),
+                iniInfo.Length,
+                iniInfo.LastWriteTimeUtc,
+                workshopId,
+                preview.Title);
+
+            SendToWeb("mod_add_result", new
+            {
+                phase = "preview",
+                success = true,
+                requestId,
+                previewId,
+                workshopId,
+                title = preview.Title,
+                mods = preview.Mods.Select(mod => new
+                {
+                    modId = mod.ModId,
+                    name = mod.Name,
+                    alreadyConfigured = mod.AlreadyConfigured
+                }),
+                workshopAlreadyConfigured = preview.WorkshopAlreadyConfigured,
+                needsManualModIds = preview.NeedsManualModIds,
+                usesSteamSuggestions = preview.UsesSteamSuggestions,
+                downloaded,
+                downloadMessage,
+                warnings = warnings.Distinct(StringComparer.Ordinal).ToList()
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            _modAddPreviewSession = null;
+            SendModAddError(
+                Ui("modAdd.downloadCancelled"),
+                requestId: requestId);
+        }
+        catch (Exception ex)
+        {
+            _modAddPreviewSession = null;
+            SendModAddError(
+                Ui("modAdd.failed", ex.Message),
+                requestId: requestId);
+        }
+        finally
+        {
+            _modAddInFlight = false;
+            _modAddCts?.Dispose();
+            _modAddCts = null;
+        }
+    }
+
+    private void HandleCancelAddMod()
+    {
+        _modAddPreviewSession = null;
+        try
+        {
+            _modAddCts?.Cancel();
+        }
+        catch
+        {
+            // ignore cancellation races
+        }
+    }
+
+    private void HandleApplyAddMod(JsonElement data)
+    {
+        long requestId = ReadModAddLong(data, "requestId");
+        if (_modAddInFlight)
+        {
+            SendModAddBusy(requestId);
+            return;
+        }
+
+        try
+        {
+            string? workshopId = ModWorkshopScanner.ParseWorkshopId(
+                ReadModAddString(data, "workshopId"));
+            if (workshopId is null)
+            {
+                SendModAddError(
+                    Ui("modAdd.invalidId"),
+                    requestId: requestId);
+                return;
+            }
+
+            string iniPath = _config.LastIniFilePath;
+            if (string.IsNullOrWhiteSpace(iniPath) || !File.Exists(iniPath))
+            {
+                _modAddPreviewSession = null;
+                SendModAddError(
+                    Ui("modAdd.noIni"),
+                    workshopId,
+                    requestId,
+                    invalidatePreview: true);
+                return;
+            }
+
+            var iniInfo = new FileInfo(iniPath);
+            if (!ModAddPreviewGuard.Matches(
+                    _modAddPreviewSession,
+                    ReadModAddString(data, "previewId"),
+                    workshopId,
+                    iniPath,
+                    iniInfo.Length,
+                    iniInfo.LastWriteTimeUtc))
+            {
+                _modAddPreviewSession = null;
+                SendModAddError(
+                    Ui("modAdd.previewExpired"),
+                    workshopId,
+                    requestId,
+                    invalidatePreview: true);
+                return;
+            }
+
+            List<string> modIds = ReadModAddModIds(data);
+            string title = _modAddPreviewSession!.Title;
+            if (!TryEnsureServerStopped(out string blockMessage))
+            {
+                SendModAddError(blockMessage, workshopId, requestId);
+                return;
+            }
+
+            IniModListPatchResult patch = IniModListPatcher.AppendMissing(
+                _modAddPreviewSession.IniPath,
+                new[] { workshopId },
+                modIds);
+
+            _modAddPreviewSession = null;
+
+            _config.ManualModMappings = ManualModMappingHelper.Upsert(
+                _config.ManualModMappings,
+                workshopId,
+                modIds,
+                title);
+            ConfigManager.SaveImmediately(_config);
+
+            SendToWeb("mod_add_result", new
+            {
+                phase = "applied",
+                success = true,
+                requestId,
+                workshopId,
+                modIds,
+                addedWorkshopIds = patch.AddedWorkshopIds,
+                addedModIds = patch.AddedModIds,
+                changed = patch.Changed,
+                backupPath = patch.BackupPath ?? "",
+                message = patch.Changed
+                    ? Ui("modAdd.saved")
+                    : Ui("modAdd.alreadyConfigured")
+            });
+            HandleGetModList();
+        }
+        catch (Exception ex)
+        {
+            SendModAddError(
+                Ui("modAdd.failed", ex.Message),
+                requestId: requestId);
+        }
+    }
+
+    private bool TryEnsureServerStopped(out string message)
+    {
+        if (IsServerMaintenanceActive)
+        {
+            message = Ui("modAdd.blockedMaintenance");
+            return false;
+        }
+
+        PzServerProcessLookupResult lookup = _serverProcessManager.LookupRunningServer();
+        if (lookup.Status == PzServerProcessLookupStatus.Indeterminate)
+        {
+            message = Ui("modAdd.stopUnverified");
+            return false;
+        }
+
+        if (_serverBootMonitor.Snapshot.State != ServerBootState.Offline
+            || lookup.Status != PzServerProcessLookupStatus.Missing)
+        {
+            message = Ui("modAdd.blockedServerRunning");
+            return false;
+        }
+
+        message = "";
+        return true;
+    }
+
+    private void SendModAddError(
+        string message,
+        string? workshopId = null,
+        long requestId = 0,
+        bool invalidatePreview = false) =>
+        SendToWeb("mod_add_result", new
+        {
+            phase = "error",
+            success = false,
+            requestId,
+            workshopId = workshopId ?? "",
+            invalidatePreview,
+            message
+        });
+
+    private void SendModAddBusy(long requestId = 0) =>
+        SendToWeb("mod_add_result", new
+        {
+            phase = "busy",
+            success = false,
+            requestId,
+            downloading = _modAddDownloadInFlight,
+            message = Ui("modAdd.busy")
+        });
+
+    private static string ReadModAddString(JsonElement data, string propertyName)
+    {
+        if (data.ValueKind == JsonValueKind.Object
+            && data.TryGetProperty(propertyName, out JsonElement value)
+            && value.ValueKind == JsonValueKind.String)
+        {
+            return value.GetString() ?? "";
+        }
+
+        return "";
+    }
+
+    private static long ReadModAddLong(JsonElement data, string propertyName)
+    {
+        if (data.ValueKind != JsonValueKind.Object
+            || !data.TryGetProperty(propertyName, out JsonElement value))
+        {
+            return 0;
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number))
+            return number;
+        if (value.ValueKind == JsonValueKind.String
+            && long.TryParse(value.GetString(), out number))
+        {
+            return number;
+        }
+
+        return 0;
+    }
+
+    private static List<string> ReadModAddModIds(JsonElement data)
+    {
+        var modIds = new List<string>();
+        if (data.ValueKind != JsonValueKind.Object
+            || !data.TryGetProperty("modIds", out JsonElement modsEl))
+        {
+            return modIds;
+        }
+
+        if (modsEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement item in modsEl.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String)
+                    continue;
+                string value = (item.GetString() ?? "").Trim();
+                if (!string.IsNullOrWhiteSpace(value))
+                    modIds.Add(value);
+            }
+        }
+        else if (modsEl.ValueKind == JsonValueKind.String)
+        {
+            modIds.AddRange((modsEl.GetString() ?? "")
+                .Split(new[] { ';', ',', '\n' },
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+
+        return modIds
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     private async Task StartModUpdateRestartFlowAsync(
