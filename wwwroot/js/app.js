@@ -4171,7 +4171,7 @@
 
     const dirty = isConfigDirty("sandbox-categories-container");
     if (pending?.protectDirty && dirty) {
-      showToast(tr("config.reloadDiscardedDirty"), false);
+      showToast(tr("config.loadDiscardedDirty"), false);
       return;
     }
     if (!loadPolicy.shouldApplyLoad({ requestId, pending, dirty })) {
@@ -4272,7 +4272,7 @@
     const container = document.getElementById("config-categories-container");
     const dirty = isConfigDirty("config-categories-container");
     if (pending?.protectDirty && dirty) {
-      showToast(tr("config.reloadDiscardedDirty"), false);
+      showToast(tr("config.loadDiscardedDirty"), false);
       return;
     }
     if (!loadPolicy.shouldApplyLoad({ requestId, pending, dirty })) {
