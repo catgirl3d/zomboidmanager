@@ -6,6 +6,25 @@ namespace ZomboidManager.Tests;
 public class RconManagerTests
 {
     [Fact]
+    public async Task SendCommandAsync_ResolvesLocalhostInsteadOfRejectingIt()
+    {
+        using var manager = new RconManager();
+
+        string result = await manager.SendCommandAsync(
+                "localhost",
+                1,
+                "test-password",
+                "players",
+                TimeSpan.FromMilliseconds(250))
+            .WaitAsync(TimeSpan.FromSeconds(3));
+
+        Assert.DoesNotContain("Invalid host address", result);
+        Assert.DoesNotContain("Could not resolve", result);
+        Assert.DoesNotContain("Timed out resolving host", result);
+        Assert.StartsWith("RCON error:", result);
+    }
+
+    [Fact]
     public async Task SendCommandWithTimeout_DoesNotWaitForeverForBusyGate()
     {
         using var manager = new RconManager();

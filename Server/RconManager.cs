@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using CoreRCON;
 
 namespace ZomboidManager;
@@ -34,8 +35,8 @@ public sealed class RconManager : IDisposable
         if (_disposed)
             return "RCON error: Manager disposed.";
 
-        if (!IPAddress.TryParse(host, out IPAddress? ipAddress))
-            return $"RCON error: Invalid host address '{host}'.";
+        if (string.IsNullOrWhiteSpace(host))
+            return "RCON error: Host is not configured.";
 
         if (port is < 1 or > 65535)
             return $"RCON error: Invalid port '{port}' (expected 1–65535).";
@@ -46,6 +47,19 @@ public sealed class RconManager : IDisposable
         if (budget is not null)
             budget.CancelAfter(timeout!.Value);
         CancellationToken effectiveToken = budget?.Token ?? cancellationToken;
+
+        IPAddress? ipAddress;
+        try
+        {
+            ipAddress = await ResolveHostAsync(host.Trim(), effectiveToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return "RCON error: Timed out resolving host.";
+        }
+
+        if (ipAddress is null)
+            return $"RCON error: Could not resolve host '{host.Trim()}'.";
 
         bool enteredGate;
         if (timeout.HasValue)
@@ -116,6 +130,30 @@ public sealed class RconManager : IDisposable
                 try { _gate.Release(); } catch { /* ignore */ }
                 _gate.Dispose();
             }
+        }
+    }
+
+    private static async Task<IPAddress?> ResolveHostAsync(
+        string host,
+        CancellationToken cancellationToken)
+    {
+        if (IPAddress.TryParse(host, out IPAddress? literal))
+            return literal;
+
+        try
+        {
+            IPAddress[] addresses = await Dns.GetHostAddressesAsync(host, cancellationToken)
+                .ConfigureAwait(false);
+            return addresses.FirstOrDefault(address => address.AddressFamily == AddressFamily.InterNetwork)
+                ?? addresses.FirstOrDefault();
+        }
+        catch (SocketException)
+        {
+            return null;
+        }
+        catch (ArgumentException)
+        {
+            return null;
         }
     }
 
