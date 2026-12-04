@@ -409,6 +409,10 @@ public partial class MainForm : Form
                     BrowseZomboidDataFolder();
                     break;
 
+                case "use_auto_zomboid_path":
+                    HandleUseAutoZomboidDataPath();
+                    break;
+
                 case "load_ini_file":
                     HandleLoadIniFile(message.Data);
                     break;

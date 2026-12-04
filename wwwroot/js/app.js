@@ -26,6 +26,8 @@
   let toastFadeTimer = null;
   let hasAutoLoadedIni = false;
   let lastServerStatus = null;
+  let lastZomboidPathInfo = null;
+  let pendingZomboidDataPath = null;
   let steamCmdUpdateActive = false;
 
   function tr(key) {
@@ -1830,6 +1832,11 @@
   };
 
   window.showToast = showToast;
+
+  window.useAutoZomboidPath = function useAutoZomboidPath() {
+    pendingZomboidDataPath = null;
+    window.sendToCSharp("use_auto_zomboid_path");
+  };
 
   let modViewMode = "list";
   let lastModListPayload = null;
@@ -3672,10 +3679,44 @@
     }
   }
 
+  function applyZomboidPathInfo(info) {
+    if (info) {
+      lastZomboidPathInfo = info;
+    }
+
+    const rowEl = document.getElementById("settings-zomboid-path-hint-row");
+    const hintEl = document.getElementById("settings-zomboid-path-hint");
+    const useAutoBtn = document.getElementById("settings-zomboid-use-auto");
+    const message = info?.warning || info?.hint || "";
+    const showUseAuto = Boolean(info?.showUseAuto);
+
+    if (hintEl) {
+      hintEl.textContent = message;
+      hintEl.classList.toggle("warning", Boolean(info?.warning));
+      hintEl.classList.toggle("hidden", !message);
+    }
+
+    if (useAutoBtn) {
+      useAutoBtn.classList.toggle("hidden", !showUseAuto);
+    }
+
+    if (rowEl) {
+      rowEl.classList.toggle("hidden", !message && !showUseAuto);
+    }
+  }
+
   function updateInfoBanners(payload) {
     const host = payload?.rconHost || "";
     const port = payload?.rconPort;
-    const zomboidPath = payload?.zomboidDataPath || "";
+
+    if (payload?.zomboidPathInfo) {
+      lastZomboidPathInfo = payload.zomboidPathInfo;
+    }
+
+    const zomboidPath = payload?.zomboidPathInfo?.effectivePath
+      || lastZomboidPathInfo?.effectivePath
+      || payload?.zomboidDataPath
+      || "";
 
     const rconInfo = document.getElementById("rcon-connection-info");
     if (rconInfo) {
@@ -3695,6 +3736,7 @@
       return;
     }
 
+    pendingZomboidDataPath = null;
     applySelectedHours(payload.selectedHours || []);
     applySchedulerButton(Boolean(payload.schedulerActive));
     applyRestartWarnings(payload);
@@ -3703,6 +3745,7 @@
 
     setInputValue("settings-server-path", payload.serverPath || "");
     setInputValue("settings-zomboid-path", payload.zomboidDataPath || "");
+    applyZomboidPathInfo(payload.zomboidPathInfo);
     setInputValue("settings-start-bat", payload.startBat || "");
     setInputValue("settings-steamcmd-path", payload.steamCmdPath || "");
     const steamBranchSelect = document.getElementById("settings-steam-branch");
@@ -3922,13 +3965,18 @@
     const path = message.payload?.path || "";
     const startBat = message.payload?.startBat || "";
     const notice = message.payload?.notice || "";
+    const pathInfo = message.payload?.zomboidPathInfo || null;
     setInputValue("settings-server-path", path);
+    if (pathInfo && pendingZomboidDataPath === null) {
+      applyZomboidPathInfo(pathInfo);
+    }
     updateInfoBanners({
+      zomboidPathInfo: pendingZomboidDataPath === null ? pathInfo : null,
       zomboidDataPath: document.getElementById("settings-zomboid-path")?.value || "",
       rconHost: document.getElementById("settings-rcon-host")?.value || "",
       rconPort: document.getElementById("settings-rcon-port")?.value || ""
     });
-    if (startBat) {
+    if (typeof message.payload?.startBat === "string") {
       setInputValue("settings-start-bat", startBat);
     }
     if (notice) {
@@ -3938,16 +3986,64 @@
   }
 
   function handleCSharpStartBatSelected(message) {
+    const pathInfo = message.payload?.zomboidPathInfo || null;
     setInputValue("settings-start-bat", message.payload?.startBat || "");
     if (message.payload?.serverPath) {
       setInputValue("settings-server-path", message.payload.serverPath);
     }
+    if (pathInfo && pendingZomboidDataPath === null) {
+      applyZomboidPathInfo(pathInfo);
+    }
+    updateInfoBanners({
+      zomboidPathInfo: pendingZomboidDataPath === null ? pathInfo : null,
+      zomboidDataPath: document.getElementById("settings-zomboid-path")?.value || "",
+      rconHost: document.getElementById("settings-rcon-host")?.value || "",
+      rconPort: document.getElementById("settings-rcon-port")?.value || ""
+    });
     showToast(tr("settings.batSelected"), true);
     return;
   }
 
   function handleCSharpZomboidFolderSelected(message) {
-    setInputValue("settings-zomboid-path", message.payload?.path || "");
+    const path = message.payload?.path || "";
+    pendingZomboidDataPath = path || null;
+    setInputValue("settings-zomboid-path", path);
+    applyZomboidPathInfo({
+      effectivePath: path,
+      source: "",
+      isAuto: false,
+      hint: tr("settings.zomboidUnsavedSelection"),
+      warning: "",
+      suggestedPath: "",
+      suggestedSource: "",
+      showUseAuto: false
+    });
+    updateInfoBanners({
+      zomboidDataPath: path,
+      rconHost: document.getElementById("settings-rcon-host")?.value || "",
+      rconPort: document.getElementById("settings-rcon-port")?.value || ""
+    });
+    return;
+  }
+
+  function handleCSharpZomboidPathInfo(message) {
+    if (pendingZomboidDataPath !== null) {
+      return;
+    }
+
+    const info = message.payload?.zomboidPathInfo || null;
+    if (typeof message.payload?.zomboidDataPath === "string") {
+      setInputValue("settings-zomboid-path", message.payload.zomboidDataPath);
+    }
+    if (info) {
+      applyZomboidPathInfo(info);
+      updateInfoBanners({
+        zomboidPathInfo: info,
+        zomboidDataPath: message.payload?.zomboidDataPath || "",
+        rconHost: document.getElementById("settings-rcon-host")?.value || "",
+        rconPort: document.getElementById("settings-rcon-port")?.value || ""
+      });
+    }
     return;
   }
 
@@ -4377,6 +4473,7 @@
     ["server_folder_selected", handleCSharpServerFolderSelected],
     ["start_bat_selected", handleCSharpStartBatSelected],
     ["zomboid_folder_selected", handleCSharpZomboidFolderSelected],
+    ["zomboid_path_info", handleCSharpZomboidPathInfo],
     ["settings_saved", handleCSharpSettingsSaved],
     ["rcon_test_result", handleCSharpRconTestResult],
     ["first_start", handleCSharpFirstStart],

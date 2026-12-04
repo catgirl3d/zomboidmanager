@@ -517,6 +517,30 @@ select:focus {
   margin-bottom: 12px;
 }
 
+.path-hint-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: -6px;
+  margin-bottom: 12px;
+}
+
+.path-hint-row.hidden,
+.btn.hidden {
+  display: none;
+}
+
+.path-hint {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.path-hint.warning {
+  color: var(--warning);
+}
+
 .config-category {
   margin-bottom: 20px;
 }

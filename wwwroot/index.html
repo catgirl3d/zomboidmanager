@@ -1092,6 +1092,10 @@
                   <input id="settings-zomboid-path" type="text" readonly data-i18n-placeholder="settings.zomboidPlaceholder" placeholder="e.g. C:\Users\NAME\Zomboid" autocomplete="off" />
                   <button class="btn secondary" type="button" onclick="sendToCSharp('browse_zomboid_data_folder')" data-i18n="settings.browse">Browse</button>
                 </div>
+                <div id="settings-zomboid-path-hint-row" class="path-hint-row hidden">
+                  <span id="settings-zomboid-path-hint" class="path-hint hidden"></span>
+                  <button id="settings-zomboid-use-auto" class="btn secondary hidden" type="button" onclick="useAutoZomboidPath()" data-i18n="settings.useAuto">Use auto</button>
+                </div>
               </label>
               <label class="form-field">
                 <span data-i18n="settings.startBat">Start file (.bat)</span>

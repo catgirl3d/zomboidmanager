@@ -138,8 +138,9 @@ public partial class MainForm
                     Multiselect = false
                 };
 
-                string initial = !string.IsNullOrWhiteSpace(_config.ZomboidDataPath)
-                    ? Path.Combine(_config.ZomboidDataPath, "Server")
+                string? dataPath = ResolutionDataPath();
+                string initial = !string.IsNullOrWhiteSpace(dataPath)
+                    ? Path.Combine(dataPath, "Server")
                     : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
                 if (Directory.Exists(initial))
@@ -175,10 +176,13 @@ public partial class MainForm
                     Multiselect = false
                 };
 
-                string zomboidServer = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                    "Zomboid",
-                    "Server");
+                string? dataPath = ResolutionDataPath();
+                string zomboidServer = !string.IsNullOrWhiteSpace(dataPath)
+                    ? Path.Combine(dataPath, "Server")
+                    : Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                        "Zomboid",
+                        "Server");
 
                 dialog.InitialDirectory = Directory.Exists(zomboidServer)
                     ? zomboidServer
@@ -218,6 +222,10 @@ public partial class MainForm
                     return;
 
                 string selectedPath = dialog.SelectedPath;
+                bool serverChanged = !string.Equals(
+                    _config.ServerPath,
+                    selectedPath,
+                    StringComparison.OrdinalIgnoreCase);
                 _config.ServerPath = selectedPath;
 
                 var (startBat, notice) = DetectStartBat(selectedPath);
@@ -225,15 +233,23 @@ public partial class MainForm
                 {
                     _config.StartBat = startBat;
                 }
+                else if (serverChanged)
+                {
+                    // Never keep a launcher from the previous installation as proof for the new one.
+                    _config.StartBat = string.Empty;
+                }
 
                 ConfigManager.Save(_config);
+                _serverProcessManager.SetServerContext(_config.ServerPath, _config.StartBat);
+                _serverBootMonitor.UpdateOptions(BuildServerBootOptions());
                 RefreshHardwareStaticCache();
 
                 SendToWeb("server_folder_selected", new
                 {
                     path = selectedPath,
-                    startBat,
-                    notice
+                    startBat = _config.StartBat,
+                    notice,
+                    zomboidPathInfo = BuildZomboidPathInfo()
                 });
             }
             catch (Exception ex)
@@ -345,11 +361,14 @@ public partial class MainForm
                 }
 
                 ConfigManager.Save(_config);
+                _serverProcessManager.SetServerContext(_config.ServerPath, _config.StartBat);
+                _serverBootMonitor.UpdateOptions(BuildServerBootOptions());
                 RefreshHardwareStaticCache();
                 SendToWeb("start_bat_selected", new
                 {
                     startBat = _config.StartBat,
-                    serverPath = _config.ServerPath
+                    serverPath = _config.ServerPath,
+                    zomboidPathInfo = BuildZomboidPathInfo()
                 });
             }
             catch (Exception ex)
@@ -369,12 +388,20 @@ public partial class MainForm
                 Activate();
                 BringToFront();
 
+                string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                string? dataPath = ResolutionDataPath();
+                string initial = !string.IsNullOrWhiteSpace(dataPath) && Directory.Exists(dataPath)
+                    ? dataPath
+                    : !string.IsNullOrWhiteSpace(_config.ServerPath) && Directory.Exists(_config.ServerPath)
+                        ? _config.ServerPath
+                        : userProfile;
+
                 using var dialog = new FolderBrowserDialog
                 {
                     Description = Ui("dialog.zomboidData"),
                     UseDescriptionForTitle = true,
                     ShowNewFolderButton = false,
-                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+                    InitialDirectory = initial
                 };
 
                 if (dialog.ShowDialog(this) == DialogResult.OK)
@@ -423,6 +450,7 @@ public partial class MainForm
             _config.LastIniFilePath = path;
             ConfigManager.Save(_config);
             RefreshHardwareStaticCache();
+            SendZomboidPathInfo();
         }
         catch (Exception ex)
         {
@@ -689,6 +717,110 @@ public partial class MainForm
         HandleGetSettings();
     }
 
+    private string? ResolutionDataPath()
+    {
+        ServerDataPathResolution resolution = ServerDataPathResolver.ResolveConfigured(_config);
+        return string.IsNullOrWhiteSpace(resolution.SuggestedDataPath)
+            ? resolution.DataPath
+            : resolution.SuggestedDataPath;
+    }
+
+    private void SendZomboidPathInfo()
+    {
+        SendToWeb("zomboid_path_info", new
+        {
+            zomboidDataPath = _config.ZomboidDataPath ?? string.Empty,
+            zomboidPathInfo = BuildZomboidPathInfo()
+        });
+    }
+
+    private void HandleUseAutoZomboidDataPath()
+    {
+        if (string.IsNullOrWhiteSpace(_config.ZomboidDataPath))
+        {
+            SendZomboidPathInfo();
+            return;
+        }
+
+        _config.ZomboidDataPath = string.Empty;
+        ConfigManager.SaveImmediately(_config);
+        _serverBootMonitor.UpdateOptions(BuildServerBootOptions());
+        RefreshHardwareStaticCache();
+        SendZomboidPathInfo();
+        SendToWeb("toast_success", new { message = Ui("settings.zomboidAutoEnabled") });
+        SendToWeb("log", Ui("settings.zomboidAutoEnabled"));
+    }
+
+    private object BuildZomboidPathInfo()
+    {
+        ServerDataPathResolution resolution = ServerDataPathResolver.ResolveConfigured(_config);
+        string effectivePath = resolution.DataPath ?? string.Empty;
+        string source = ZomboidPathSourceLabel(resolution.Source);
+        string suggestedPath = resolution.SuggestedDataPath ?? string.Empty;
+        string suggestedSource = ZomboidPathSourceLabel(resolution.SuggestedSource);
+        string hint = string.Empty;
+        string warning = string.Empty;
+        bool hasManualOverride = !string.IsNullOrWhiteSpace(_config.ZomboidDataPath);
+        bool showUseAuto = hasManualOverride;
+
+        if (resolution.IsAuto)
+        {
+            hint = string.IsNullOrWhiteSpace(effectivePath)
+                ? Ui("settings.zomboidAutoNotFound")
+                : resolution.DataPathExists
+                    ? Ui("settings.zomboidAutoDetected", effectivePath, source)
+                    : Ui("settings.zomboidAutoPending", effectivePath, source);
+        }
+        else if (hasManualOverride && resolution.Conflict == ServerDataPathConflict.None)
+        {
+            hint = Ui("settings.zomboidManualOverride");
+        }
+
+        switch (resolution.Conflict)
+        {
+            case ServerDataPathConflict.ExplicitPathMissing:
+                warning = string.IsNullOrWhiteSpace(suggestedPath)
+                    ? Ui("settings.zomboidExplicitMissing", effectivePath)
+                    : Ui("settings.zomboidExplicitMissingSuggestion", effectivePath, suggestedPath, suggestedSource);
+                break;
+
+            case ServerDataPathConflict.ExplicitPathLooksLikeInstallFolder:
+                warning = string.IsNullOrWhiteSpace(suggestedPath)
+                    ? Ui("settings.zomboidInstallFolderNoSuggestion")
+                    : Ui("settings.zomboidInstallFolder", suggestedPath, suggestedSource);
+                break;
+
+            case ServerDataPathConflict.AmbiguousAuto:
+                warning = Ui("settings.zomboidAmbiguousAuto");
+                break;
+        }
+
+        return new
+        {
+            effectivePath,
+            source,
+            isAuto = resolution.IsAuto,
+            hint,
+            warning,
+            suggestedPath,
+            suggestedSource,
+            showUseAuto
+        };
+    }
+
+    private string ZomboidPathSourceLabel(ServerDataPathSource source) => source switch
+    {
+        ServerDataPathSource.ActualCachedir => Ui("settings.zomboidSource.actualCachedir"),
+        ServerDataPathSource.StartBat => Ui("settings.zomboidSource.startBat"),
+        ServerDataPathSource.ExplicitDataPath => Ui("settings.zomboidSource.explicit"),
+        ServerDataPathSource.ZomboidUserPath => Ui("settings.zomboidSource.userPath"),
+        ServerDataPathSource.LastIniFile => Ui("settings.zomboidSource.ini"),
+        ServerDataPathSource.PortableServerPath => Ui("settings.zomboidSource.portable"),
+        ServerDataPathSource.SiblingServerPath => Ui("settings.zomboidSource.sibling"),
+        ServerDataPathSource.UserProfile => Ui("settings.zomboidSource.userProfile"),
+        _ => Ui("settings.zomboidSource.none")
+    };
+
     private void HandleGetSettings()
     {
         var payload = new
@@ -705,6 +837,7 @@ public partial class MainForm
             rconPort = _config.RconPort,
             rconPassword = _config.RconPassword ?? string.Empty,
             zomboidDataPath = _config.ZomboidDataPath ?? string.Empty,
+            zomboidPathInfo = BuildZomboidPathInfo(),
             lastIniFilePath = _config.LastIniFilePath ?? string.Empty,
             uiLanguage = _config.UiLanguage ?? string.Empty,
             discordWebhookUrl = _config.DiscordWebhookUrl ?? string.Empty,

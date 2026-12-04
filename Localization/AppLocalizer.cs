@@ -77,6 +77,30 @@ public static class AppLocalizer
 
             // Settings / general
             ["settings.saved"] = "Settings saved.",
+            ["settings.zomboidAutoDetected"] = "Auto: {0} (from {1})",
+            ["settings.zomboidAutoPending"] = "Auto: {0} (from {1}; folder not created yet)",
+            ["settings.zomboidAutoNotFound"] = "Auto: data folder not detected yet.",
+            ["settings.zomboidExplicitMissing"] = "Configured data folder is not available: {0}",
+            ["settings.zomboidExplicitMissingSuggestion"] =
+                "Configured data folder is not available: {0}. Detected: {1} ({2})",
+            ["settings.zomboidInstallFolder"] =
+                "The configured folder looks like the server install folder. Detected data folder: {0} ({1})",
+            ["settings.zomboidInstallFolderNoSuggestion"] =
+                "The configured folder looks like the server install folder; no data folder was detected automatically.",
+            ["settings.zomboidAmbiguousAuto"] =
+                "Several possible data folders were found. Select the correct one with Browse.",
+            ["settings.zomboidAutoEnabled"] = "Zomboid data folder: automatic detection enabled.",
+            ["settings.zomboidManualOverride"] =
+                "Manual data folder. Use auto to detect it from the server folder.",
+            ["settings.zomboidSource.actualCachedir"] = "server command line",
+            ["settings.zomboidSource.startBat"] = "start BAT",
+            ["settings.zomboidSource.explicit"] = "manual selection",
+            ["settings.zomboidSource.userPath"] = "Zomboid user path",
+            ["settings.zomboidSource.ini"] = "loaded INI",
+            ["settings.zomboidSource.portable"] = "server folder",
+            ["settings.zomboidSource.sibling"] = "nearby Zomboid folder",
+            ["settings.zomboidSource.userProfile"] = "user profile",
+            ["settings.zomboidSource.none"] = "unknown",
             ["hours.saved"] = "Hours saved: {0}",
             ["hours.none"] = "(none)",
 
@@ -334,6 +358,30 @@ public static class AppLocalizer
             ["steamcmd.branch.beta"] = "beta {0}",
 
             ["settings.saved"] = "Einstellungen gespeichert.",
+            ["settings.zomboidAutoDetected"] = "Auto: {0} (aus {1})",
+            ["settings.zomboidAutoPending"] = "Auto: {0} (aus {1}; Ordner noch nicht erstellt)",
+            ["settings.zomboidAutoNotFound"] = "Auto: Daten-Ordner noch nicht erkannt.",
+            ["settings.zomboidExplicitMissing"] = "Konfigurierter Daten-Ordner ist nicht verfügbar: {0}",
+            ["settings.zomboidExplicitMissingSuggestion"] =
+                "Konfigurierter Daten-Ordner ist nicht verfügbar: {0}. Erkannt: {1} ({2})",
+            ["settings.zomboidInstallFolder"] =
+                "Der konfigurierte Ordner sieht wie der Server-Installationsordner aus. Erkannter Daten-Ordner: {0} ({1})",
+            ["settings.zomboidInstallFolderNoSuggestion"] =
+                "Der konfigurierte Ordner sieht wie der Server-Installationsordner aus; kein Daten-Ordner automatisch erkannt.",
+            ["settings.zomboidAmbiguousAuto"] =
+                "Mehrere mögliche Daten-Ordner gefunden. Bitte den richtigen über Durchsuchen auswählen.",
+            ["settings.zomboidAutoEnabled"] = "Zomboid Daten-Ordner: automatische Erkennung aktiviert.",
+            ["settings.zomboidManualOverride"] =
+                "Manueller Daten-Ordner. Auto erkennt ihn aus dem Server-Ordner.",
+            ["settings.zomboidSource.actualCachedir"] = "Server-Kommandozeile",
+            ["settings.zomboidSource.startBat"] = "Start-BAT",
+            ["settings.zomboidSource.explicit"] = "manuelle Auswahl",
+            ["settings.zomboidSource.userPath"] = "Zomboid-Benutzerpfad",
+            ["settings.zomboidSource.ini"] = "geladene INI",
+            ["settings.zomboidSource.portable"] = "Server-Ordner",
+            ["settings.zomboidSource.sibling"] = "benachbarter Zomboid-Ordner",
+            ["settings.zomboidSource.userProfile"] = "Benutzerprofil",
+            ["settings.zomboidSource.none"] = "unbekannt",
             ["hours.saved"] = "Stunden gespeichert: {0}",
             ["hours.none"] = "(keine)",
 
