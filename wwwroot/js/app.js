@@ -14,10 +14,11 @@
   let iniRenderedLanguage = "";
   let sandboxRenderedLanguage = "";
   let nextConfigLoadId = 1;
+  let nextConfigSaveId = 1;
   let iniPendingLoad = null;
   let sandboxPendingLoad = null;
-  let pendingIniSave = null;
-  let pendingSandboxSave = null;
+  const iniSaveState = { pending: null };
+  const sandboxSaveState = { pending: null };
   let toastHideTimer = null;
   let toastFadeTimer = null;
   let hasAutoLoadedIni = false;
@@ -974,8 +975,9 @@
         }
 
         const values = collectIniValues("config-categories-container");
-        pendingIniSave = values;
-        sendToCSharp("save_ini_file", { path: currentIniPath, values });
+        const requestId = String(nextConfigSaveId++);
+        iniSaveState.pending = { requestId, values };
+        sendToCSharp("save_ini_file", { path: currentIniPath, values, requestId });
       });
     }
 
@@ -996,8 +998,9 @@
           return;
         }
         const values = collectIniValues("sandbox-categories-container");
-        pendingSandboxSave = values;
-        sendToCSharp("save_sandbox", { path: currentSandboxPath, values });
+        const requestId = String(nextConfigSaveId++);
+        sandboxSaveState.pending = { requestId, values };
+        sendToCSharp("save_sandbox", { path: currentSandboxPath, values, requestId });
       });
     }
 
@@ -4121,17 +4124,31 @@
     return;
   }
 
-  function handleCSharpSandboxSaved(message) {
-    const success = Boolean(message.payload?.success);
-    const text = message.payload?.message || (success ? tr("common.saved") : tr("common.saveFailed"));
+  function handleConfigSaveResult(message, containerId, saveState) {
+    const payload = message.payload || {};
+    const requestId = payload.requestId ? String(payload.requestId) : "";
+    const pending = saveState.pending;
+    if (!requestId || !pending || String(pending.requestId) !== requestId) {
+      return;
+    }
+    saveState.pending = null;
+
+    const success = Boolean(payload.success);
+    const text = payload.message || (success ? tr("common.saved") : tr("common.saveFailed"));
     showToast(text, success);
     if (success) {
-      clearSavedModifiedMarkers("sandbox-categories-container", pendingSandboxSave);
-      pendingSandboxSave = null;
+      clearSavedModifiedMarkers(containerId, pending.values);
       reloadLocalizedConfigEntries();
-    } else {
-      pendingSandboxSave = null;
     }
+  }
+
+  function handleCSharpSandboxSaved(message) {
+    handleConfigSaveResult(message, "sandbox-categories-container", sandboxSaveState);
+    return;
+  }
+
+  function handleCSharpConfigDialogError(message) {
+    showToast(message.payload?.message || tr("config.error"), false);
     return;
   }
 
@@ -4203,16 +4220,7 @@
   }
 
   function handleCSharpIniSaved(message) {
-    const success = Boolean(message.payload && message.payload.success);
-    const text = (message.payload && message.payload.message) || (success ? tr("common.saved") : tr("common.saveFailed"));
-    showToast(text, success);
-    if (success) {
-      clearSavedModifiedMarkers("config-categories-container", pendingIniSave);
-      pendingIniSave = null;
-      reloadLocalizedConfigEntries();
-    } else {
-      pendingIniSave = null;
-    }
+    handleConfigSaveResult(message, "config-categories-container", iniSaveState);
   }
 
   const messageHandlers = new Map([
@@ -4267,6 +4275,7 @@
     ["discord_test_result", handleCSharpDiscordTestResult],
     ["sandbox_loaded", handleCSharpSandboxLoaded],
     ["sandbox_saved", handleCSharpSandboxSaved],
+    ["config_dialog_error", handleCSharpConfigDialogError],
     ["config_profiles", handleCSharpConfigProfiles],
     ["config_profile_saved", handleCSharpConfigProfileSaved],
     ["config_profile_renamed", handleCSharpConfigProfileRenamed],
