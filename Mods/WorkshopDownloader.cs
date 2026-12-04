@@ -8,6 +8,8 @@ public sealed class WorkshopDownloadResult
     public bool Success { get; init; }
     public bool Cancelled { get; init; }
     public bool ProcessStillRunning { get; init; }
+    public int? ProcessId { get; init; }
+    public DateTime? ProcessStartTimeUtc { get; init; }
     public string Message { get; init; } = "";
     public string? ContentPath { get; init; }
     public IReadOnlyList<string> ModInfoFiles { get; init; } = Array.Empty<string>();
@@ -143,6 +145,17 @@ public static class WorkshopDownloader
             };
         }
 
+        int processId = process.Id;
+        DateTime? processStartTimeUtc;
+        try
+        {
+            processStartTimeUtc = process.StartTime.ToUniversalTime();
+        }
+        catch
+        {
+            processStartTimeUtc = null;
+        }
+
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
@@ -200,6 +213,8 @@ public static class WorkshopDownloader
                 Success = false,
                 Cancelled = cancellationToken.IsCancellationRequested,
                 ProcessStillRunning = processStillRunning,
+                ProcessId = processStillRunning ? processId : null,
+                ProcessStartTimeUtc = processStillRunning ? processStartTimeUtc : null,
                 Message = processStillRunning
                     ? "SteamCMD did not stop and may still be running."
                     : cancellationToken.IsCancellationRequested
@@ -249,6 +264,44 @@ public static class WorkshopDownloader
             ModInfoFiles = modInfoFiles,
             LogLines = logLines
         };
+    }
+
+    /// <summary>
+    /// Returns true when a process started by an earlier download is still running.
+    /// The start time guards against a recycled process id.
+    /// </summary>
+    public static bool IsProcessAlive(int? processId, DateTime? startTimeUtc)
+    {
+        if (processId is null)
+            return false;
+
+        try
+        {
+            using Process process = Process.GetProcessById(processId.Value);
+            if (process.HasExited)
+                return false;
+
+            if (startTimeUtc is { } expected)
+            {
+                DateTime actual = process.StartTime.ToUniversalTime();
+                if (Math.Abs((actual - expected).TotalSeconds) >= 1)
+                    return false; // PID was reused by another process.
+            }
+
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false; // No such process.
+        }
+        catch (InvalidOperationException)
+        {
+            return false; // Process exited while being inspected.
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return true; // Cannot verify; stay conservative.
+        }
     }
 
     private static string NormalizeWorkshopId(string? workshopId)

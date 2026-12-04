@@ -81,17 +81,41 @@ public static class ManualModMappingHelper
             return normalized;
         }
 
-        var result = normalized
-            .Where(m => !string.Equals(m.WorkshopId, id, StringComparison.Ordinal))
-            .ToList();
-        result.Add(new ManualModMapping
+        ManualModMapping? existing = normalized.FirstOrDefault(m =>
+            string.Equals(m.WorkshopId, id, StringComparison.Ordinal));
+        if (existing is null)
         {
-            WorkshopId = id,
-            DisplayName = (displayName ?? string.Empty).Trim(),
-            ModIds = incomingModIds
-        });
+            normalized.Add(new ManualModMapping
+            {
+                WorkshopId = id,
+                DisplayName = (displayName ?? string.Empty).Trim(),
+                ModIds = incomingModIds
+            });
+            return normalized;
+        }
 
-        return result;
+        // Keep already-configured IDs so a partial selection does not drop them.
+        var mergedModIds = new List<string>(existing.ModIds);
+        foreach (string modId in incomingModIds)
+        {
+            if (!mergedModIds.Contains(modId, StringComparer.OrdinalIgnoreCase))
+                mergedModIds.Add(modId);
+        }
+
+        string mergedDisplayName = !string.IsNullOrWhiteSpace(existing.DisplayName)
+            ? existing.DisplayName
+            : (displayName ?? string.Empty).Trim();
+
+        return normalized
+            .Select(m => string.Equals(m.WorkshopId, id, StringComparison.Ordinal)
+                ? new ManualModMapping
+                {
+                    WorkshopId = id,
+                    DisplayName = mergedDisplayName,
+                    ModIds = mergedModIds
+                }
+                : m)
+            .ToList();
     }
 
     /// <summary>

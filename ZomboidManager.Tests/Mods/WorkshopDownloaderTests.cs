@@ -1,7 +1,41 @@
+using System.Diagnostics;
+
 namespace ZomboidManager.Tests;
 
 public class WorkshopDownloaderTests
 {
+    [Fact]
+    public void IsProcessAlive_ReturnsFalse_WhenNoProcessId()
+    {
+        Assert.False(WorkshopDownloader.IsProcessAlive(null, null));
+    }
+
+    [Fact]
+    public void IsProcessAlive_ReturnsTrue_ForCurrentProcessWithMatchingStartTime()
+    {
+        using Process current = Process.GetCurrentProcess();
+
+        Assert.True(WorkshopDownloader.IsProcessAlive(
+            current.Id,
+            current.StartTime.ToUniversalTime()));
+    }
+
+    [Fact]
+    public void IsProcessAlive_ReturnsFalse_WhenStartTimeDoesNotMatch()
+    {
+        using Process current = Process.GetCurrentProcess();
+
+        Assert.False(WorkshopDownloader.IsProcessAlive(
+            current.Id,
+            current.StartTime.ToUniversalTime().AddHours(-1)));
+    }
+
+    [Fact]
+    public void IsProcessAlive_ReturnsFalse_WhenProcessDoesNotExist()
+    {
+        Assert.False(WorkshopDownloader.IsProcessAlive(int.MaxValue, null));
+    }
+
     [Fact]
     public void BuildArguments_UsesProjectZomboidWorkshopAppAndValidatedId()
     {

@@ -67,7 +67,7 @@ public class ModAddPlannerTests
     }
 
     [Fact]
-    public void Upsert_ReplacesExistingMappingForTheSameWorkshop()
+    public void Upsert_MergesModIdsIntoExistingMappingForTheSameWorkshop()
     {
         var current = new[]
         {
@@ -92,9 +92,9 @@ public class ModAddPlannerTests
             "New");
 
         Assert.Equal(2, updated.Count);
-        ManualModMapping replaced = updated.Single(m => m.WorkshopId == "111");
-        Assert.Equal("New", replaced.DisplayName);
-        Assert.Equal(new[] { "A", "C" }, replaced.ModIds);
+        ManualModMapping merged = updated.Single(m => m.WorkshopId == "111");
+        Assert.Equal("Old", merged.DisplayName);
+        Assert.Equal(new[] { "A", "C" }, merged.ModIds);
         Assert.Equal("Keep", updated.Single(m => m.WorkshopId == "222").DisplayName);
     }
 

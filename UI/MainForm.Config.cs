@@ -438,6 +438,8 @@ public partial class MainForm
                 return;
             }
 
+            // Stamp before reading so a concurrent write makes the stamp older, never newer.
+            string stamp = IniManager.GetFileStamp(path);
             Dictionary<string, string> raw = IniManager.ReadIni(path);
             List<IniEntry> entries = IniManager.ParseToEntries(raw, _config.UiLanguage);
             SendToWeb("ini_loaded", new
@@ -445,6 +447,7 @@ public partial class MainForm
                 success = true,
                 path,
                 entries,
+                stamp,
                 requestId,
                 language = AppLocalizer.NormalizeLanguage(_config.UiLanguage)
             });
@@ -518,8 +521,9 @@ public partial class MainForm
             // Refresh editors with the newly applied files
             try
             {
+                string iniStamp = IniManager.GetFileStamp(iniPath);
                 Dictionary<string, string> rawIni = IniManager.ReadIni(iniPath);
-                SendToWeb("ini_loaded", new { path = iniPath, entries = IniManager.ParseToEntries(rawIni, _config.UiLanguage), language = AppLocalizer.NormalizeLanguage(_config.UiLanguage) });
+                SendToWeb("ini_loaded", new { path = iniPath, entries = IniManager.ParseToEntries(rawIni, _config.UiLanguage), stamp = iniStamp, language = AppLocalizer.NormalizeLanguage(_config.UiLanguage) });
             }
             catch (Exception ex)
             {
@@ -622,6 +626,23 @@ public partial class MainForm
             if (values is null)
                 throw new ArgumentException("Could not deserialize INI values.");
 
+            // Refuse to overwrite edits made on disk since the editor loaded the file
+            // (for example Mods=/WorkshopItems= written by the Mod Manager).
+            string expectedStamp = ReadJsonString(data, "expectedStamp");
+            if (expectedStamp.Length > 0
+                && File.Exists(path)
+                && IniManager.GetFileStamp(path) != expectedStamp)
+            {
+                SendToWeb("ini_saved", new
+                {
+                    success = false,
+                    conflict = true,
+                    message = Ui("config.iniChangedOnDisk"),
+                    requestId
+                });
+                return;
+            }
+
             IniManager.WriteIni(path, values);
             if (!string.IsNullOrWhiteSpace(path))
                 _config.LastIniFilePath = path;
@@ -630,6 +651,7 @@ public partial class MainForm
             {
                 success = true,
                 message = Ui("config.iniSaved"),
+                stamp = IniManager.GetFileStamp(path),
                 requestId
             });
         }

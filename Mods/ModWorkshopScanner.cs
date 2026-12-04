@@ -82,9 +82,21 @@ public static class ModWorkshopScanner
 {
     public const string ProjectZomboidWorkshopAppId = "108600";
 
-    private static readonly Regex ModIdSuggestionRegex = new(
-        @"\bMod\s*IDs?\s*[:=]\s*(?:\[[^\]]+\]\s*)*([A-Za-z0-9_.+\-]+)",
+    private static readonly Regex SteamBbCodeTagRegex = new(
+        @"\[/?[A-Za-z0-9*]+(?:=[^\]]*)?\]",
+        RegexOptions.Compiled);
+
+    private static readonly Regex ModIdHeaderRegex = new(
+        @"^[\W_]*Mod\s*IDs?\s*[:=]\s*(.*)$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex ModIdBulletRegex = new(
+        @"^[-*•]\s*(\S+)",
+        RegexOptions.Compiled);
+
+    private static readonly Regex ModIdTokenRegex = new(
+        @"^[A-Za-z0-9_][A-Za-z0-9_.+\-]*$",
+        RegexOptions.Compiled);
 
     private static readonly Regex WorkshopTxtWorkshopIdRegex = new(
         @"^\s*Workshop\s*ID\s*:\s*(\d+)\s*$",
@@ -501,17 +513,53 @@ public static class ModWorkshopScanner
         if (string.IsNullOrWhiteSpace(steamDescription))
             return Array.Empty<string>();
 
+        // Work line by line so "Mod IDs:" never captures a value from the next line.
+        string[] lines = steamDescription
+            .Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)
+            .Select(line => SteamBbCodeTagRegex.Replace(line, string.Empty).Trim())
+            .ToArray();
+
         var ids = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (Match match in ModIdSuggestionRegex.Matches(steamDescription))
+        void AddCandidate(string candidate)
         {
-            string id = match.Groups[1].Value
-                .Trim()
-                .TrimEnd('.', ',', ';', ':');
-            if (string.IsNullOrWhiteSpace(id) || id.Length > 128)
-                continue;
+            string id = candidate.TrimEnd('.', ',', ';', ':');
+            if (id.Length == 0 || id.Length > 128 || !ModIdTokenRegex.IsMatch(id))
+                return;
             if (seen.Add(id))
                 ids.Add(id);
+        }
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            Match header = ModIdHeaderRegex.Match(lines[i]);
+            if (!header.Success)
+                continue;
+
+            string value = header.Groups[1].Value.Trim();
+            if (value.Length > 0)
+            {
+                foreach (string part in value.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string first = part
+                        .Trim()
+                        .Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)
+                        .FirstOrDefault() ?? string.Empty;
+                    AddCandidate(first);
+                }
+                continue;
+            }
+
+            // Empty "Mod IDs:" header: the IDs are the bullet lines that follow it.
+            while (i + 1 < lines.Length)
+            {
+                Match bullet = ModIdBulletRegex.Match(lines[i + 1]);
+                if (!bullet.Success)
+                    break;
+
+                AddCandidate(bullet.Groups[1].Value);
+                i++;
+            }
         }
 
         return ids;

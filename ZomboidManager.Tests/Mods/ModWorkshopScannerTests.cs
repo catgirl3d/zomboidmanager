@@ -204,6 +204,39 @@ public class ModWorkshopScannerTests : IDisposable
     }
 
     [Fact]
+    public void ParseModIdSuggestions_SplitsSemicolonAndCommaSeparatedIds()
+    {
+        IReadOnlyList<string> suggestions =
+            ModWorkshopScanner.ParseModIdSuggestions("Mod IDs: A; B; C");
+
+        Assert.Equal(new[] { "A", "B", "C" }, suggestions);
+    }
+
+    [Fact]
+    public void ParseModIdSuggestions_ReadsBulletListUnderEmptyHeader()
+    {
+        IReadOnlyList<string> suggestions =
+            ModWorkshopScanner.ParseModIdSuggestions("Mod IDs:\n- ModA\n- ModB\n\nOther text");
+
+        Assert.Equal(new[] { "ModA", "ModB" }, suggestions);
+    }
+
+    [Fact]
+    public void ParseModIdSuggestions_DropsTrailingDescriptionWords()
+    {
+        IReadOnlyList<string> suggestions =
+            ModWorkshopScanner.ParseModIdSuggestions("Mod ID: Foo (required)");
+
+        Assert.Equal(new[] { "Foo" }, suggestions);
+    }
+
+    [Fact]
+    public void ParseModIdSuggestions_NeverReturnsBulletDashAsId()
+    {
+        Assert.Empty(ModWorkshopScanner.ParseModIdSuggestions("Mod IDs:\n-\n"));
+    }
+
+    [Fact]
     public void Scan_FindsWorkshopContentThroughTheServerLibraryRoot()
     {
         string library = Path.Combine(_root, "SteamLibrary");

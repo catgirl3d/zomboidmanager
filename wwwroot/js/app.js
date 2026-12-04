@@ -10,6 +10,7 @@
   let statsRange = "24h";
   let currentTabName = "server";
   let currentIniPath = "";
+  let currentIniStamp = "";
   let currentIniEntries = [];
   let currentSandboxPath = "";
   let iniRenderedLanguage = "";
@@ -550,6 +551,11 @@
       renderModAddPreview();
       setModAddStatus(message);
       showToast(message, true);
+      // The Mod Manager rewrote server.ini; reload a clean editor so it shows the new Mods= line.
+      // A dirty editor keeps its edits and the stamp check refuses a stale save instead.
+      if (currentIniPath && !isConfigDirty("config-categories-container")) {
+        requestIniLoad(currentIniPath, true);
+      }
       return;
     }
     if (phase === "preview") {
@@ -1202,7 +1208,7 @@
         const values = collectIniValues("config-categories-container");
         const requestId = String(nextConfigSaveId++);
         iniSaveState.pending = { requestId, values };
-        sendToCSharp("save_ini_file", { path: currentIniPath, values, requestId });
+        sendToCSharp("save_ini_file", { path: currentIniPath, values, requestId, expectedStamp: currentIniStamp });
       });
     }
 
@@ -4665,6 +4671,7 @@
     const path = payload.path || "";
     const entries = payload.entries || [];
     currentIniPath = path;
+    currentIniStamp = String(payload.stamp || "");
     currentIniEntries = entries;
     setInputValue("ini-file-path", path);
     setConfigFileLabel(path);
@@ -4677,6 +4684,9 @@
   }
 
   function handleCSharpIniSaved(message) {
+    if (message.payload?.success && message.payload?.stamp) {
+      currentIniStamp = String(message.payload.stamp);
+    }
     handleConfigSaveResult(message, "config-categories-container", iniSaveState);
   }
 

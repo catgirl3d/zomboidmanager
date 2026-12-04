@@ -139,6 +139,8 @@ public static class AppLocalizer
             // Config / INI
             ["config.noIniLoaded"] = "No INI loaded. Please load a server.ini in the Config tab first.",
             ["config.iniSaved"] = "Configuration saved!",
+            ["config.iniChangedOnDisk"] =
+                "server.ini was changed outside the editor (for example by the Mod Manager). Nothing was saved. Reload the file, then apply your changes again.",
             ["config.error"] = "Error: {0}",
             ["config.dialogError"] = "Dialog error: {0}",
             ["config.sandboxSaved"] = "SandboxVars saved.",
@@ -461,6 +463,8 @@ public static class AppLocalizer
             ["config.noIniLoaded"] =
                 "Keine INI geladen. Bitte zuerst im Config-Tab eine server.ini laden.",
             ["config.iniSaved"] = "Konfiguration gespeichert!",
+            ["config.iniChangedOnDisk"] =
+                "server.ini wurde außerhalb des Editors geändert (z. B. durch den Mod-Manager). Es wurde nichts gespeichert. Lade die Datei neu und übernimm deine Änderungen erneut.",
             ["config.error"] = "Fehler: {0}",
             ["config.dialogError"] = "Dialogfehler: {0}",
             ["config.sandboxSaved"] = "SandboxVars gespeichert.",

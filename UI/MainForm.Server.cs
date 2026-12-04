@@ -13,7 +13,7 @@ public partial class MainForm
         restartInProgress: _restartInProgress,
         userStopInProgress: _userStopInProgress,
         modUpdateRestartActive: _modUpdateRestartFlow.IsActive,
-        modWorkshopDownloadInFlight: _modAddDownloadInFlight || _modAddDownloadUnconfirmed);
+        modWorkshopDownloadInFlight: _modAddDownloadInFlight || IsModAddDownloadOrphanAlive());
 
     private bool IsServerMaintenanceActiveForClose => ServerMaintenanceGuard.IsActive(
         steamCmdUpdateInFlight: _steamCmdUpdateInFlight,

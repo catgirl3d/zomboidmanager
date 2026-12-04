@@ -56,6 +56,21 @@ public static class IniManager
         return result;
     }
 
+    /// <summary>
+    /// Cheap change detector for optimistic concurrency. Returns "" when the file is missing.
+    /// </summary>
+    public static string GetFileStamp(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return string.Empty;
+
+        var info = new FileInfo(path);
+        if (!info.Exists)
+            return string.Empty;
+
+        return $"{info.Length}:{info.LastWriteTimeUtc.Ticks}";
+    }
+
     public static void WriteIni(string filePath, Dictionary<string, string> values)
     {
         ArgumentNullException.ThrowIfNull(values);

@@ -115,21 +115,27 @@ public static class ModListPresenter
             .Select(mapping => mapping.WorkshopId)
             .Distinct(StringComparer.Ordinal)
             .ToList();
+        // A mapping only counts as active when its Workshop item is in WorkshopItems=.
+        List<string> configuredMappingWorkshops = mappingWorkshops
+            .Where(configuredWorkshops.Contains)
+            .ToList();
 
-        if (mappingWorkshops.Count == 1)
+        if (configuredMappingWorkshops.Count == 1)
         {
-            string workshopId = mappingWorkshops[0];
+            string workshopId = configuredMappingWorkshops[0];
             ModWorkshopCandidate? candidate = scan
                 .FindByWorkshopId(workshopId)
                 .FirstOrDefault(c => string.Equals(
                     c.ModId,
                     modId,
                     StringComparison.OrdinalIgnoreCase));
+            ManualModMapping mapping = matchingMappings.First(m =>
+                string.Equals(m.WorkshopId, workshopId, StringComparison.Ordinal));
             return new ModListRow
             {
                 Index = index,
                 ModId = modId,
-                Name = FirstName(candidate?.DisplayName, matchingMappings[0].DisplayName, modId),
+                Name = FirstName(candidate?.DisplayName, mapping.DisplayName, modId),
                 WorkshopId = workshopId,
                 ManualMapping = true,
                 Status = "manual",
@@ -137,7 +143,7 @@ public static class ModListPresenter
             };
         }
 
-        if (mappingWorkshops.Count > 1)
+        if (configuredMappingWorkshops.Count > 1)
         {
             return new ModListRow
             {
@@ -232,6 +238,21 @@ public static class ModListPresenter
                 WorkshopId = null,
                 ManualMapping = false,
                 Status = "local"
+            };
+        }
+
+        if (mappingWorkshops.Count == 1)
+        {
+            // Mapped to a Workshop item that is not in WorkshopItems= (and nothing was scanned).
+            return new ModListRow
+            {
+                Index = index,
+                ModId = modId,
+                Name = FirstName(matchingMappings[0].DisplayName, modId),
+                WorkshopId = mappingWorkshops[0],
+                ManualMapping = true,
+                Status = "unconfigured",
+                SteamUrl = ManualModMappingHelper.SteamUrl(mappingWorkshops[0])
             };
         }
 

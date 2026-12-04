@@ -185,4 +185,74 @@ public class ModListPresenterTests
         Assert.Equal("unknown", row.Status);
         Assert.Equal("PlainLocal", row.Name);
     }
+
+    [Fact]
+    public void Build_ManualMappingToUnconfiguredWorkshopItemIsUnconfiguredNotManual()
+    {
+        var mapping = new ManualModMapping
+        {
+            WorkshopId = "111",
+            DisplayName = "Pack",
+            ModIds = new List<string> { "ModA" }
+        };
+
+        ModListPresentation result = ModListPresenter.Build(
+            Array.Empty<string>(),
+            new[] { "ModA" },
+            new ModWorkshopScanResult(Array.Empty<ModWorkshopCandidate>()),
+            new[] { mapping });
+
+        ModListRow row = Assert.Single(result.Rows);
+        Assert.Equal("111", row.WorkshopId);
+        Assert.True(row.ManualMapping);
+        Assert.Equal("unconfigured", row.Status);
+        Assert.Equal("Pack", row.Name);
+    }
+
+    [Fact]
+    public void Build_ManualMappingToConfiguredWorkshopItemStaysManual()
+    {
+        var mapping = new ManualModMapping
+        {
+            WorkshopId = "111",
+            DisplayName = "Pack",
+            ModIds = new List<string> { "ModA" }
+        };
+
+        ModListPresentation result = ModListPresenter.Build(
+            new[] { "111" },
+            new[] { "ModA" },
+            new ModWorkshopScanResult(Array.Empty<ModWorkshopCandidate>()),
+            new[] { mapping });
+
+        ModListRow row = Assert.Single(result.Rows);
+        Assert.Equal("111", row.WorkshopId);
+        Assert.True(row.ManualMapping);
+        Assert.Equal("manual", row.Status);
+    }
+
+    [Fact]
+    public void Build_UnconfiguredManualMappingFallsThroughToConfiguredScanLink()
+    {
+        var scan = new ModWorkshopScanResult(new[]
+        {
+            Candidate("ModA", "222", "Linked Mod")
+        });
+        var mapping = new ManualModMapping
+        {
+            WorkshopId = "111",
+            DisplayName = "Pack",
+            ModIds = new List<string> { "ModA" }
+        };
+
+        ModListPresentation result = ModListPresenter.Build(
+            new[] { "222" },
+            new[] { "ModA" },
+            scan,
+            new[] { mapping });
+
+        ModListRow row = Assert.Single(result.Rows);
+        Assert.Equal("222", row.WorkshopId);
+        Assert.Equal("linked", row.Status);
+    }
 }

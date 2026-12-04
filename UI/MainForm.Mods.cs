@@ -10,13 +10,27 @@ public partial class MainForm
 {
     private bool _modAddInFlight;
     private bool _modAddDownloadInFlight;
-    private bool _modAddDownloadUnconfirmed;
+    private int? _modAddOrphanProcessId;
+    private DateTime? _modAddOrphanStartTimeUtc;
     private CancellationTokenSource? _modAddCts;
     private ModAddPreviewSession? _modAddPreviewSession;
     private int _modListGeneration;
     private readonly Dictionary<string, WorkshopFileInfo?> _modWorkshopInfoCache =
         new(StringComparer.Ordinal);
     private readonly List<string> _discoveredWorkshopRoots = new();
+
+    private bool IsModAddDownloadOrphanAlive()
+    {
+        if (_modAddOrphanProcessId is null)
+            return false;
+
+        if (WorkshopDownloader.IsProcessAlive(_modAddOrphanProcessId, _modAddOrphanStartTimeUtc))
+            return true;
+
+        _modAddOrphanProcessId = null;
+        _modAddOrphanStartTimeUtc = null;
+        return false;
+    }
 
     private void HandleGetModList()
     {
@@ -908,9 +922,17 @@ public partial class MainForm
                         _modAddDownloadInFlight = false;
                     }
 
-                    _modAddDownloadUnconfirmed = download.ProcessStillRunning;
                     if (download.ProcessStillRunning)
+                    {
+                        _modAddOrphanProcessId = download.ProcessId;
+                        _modAddOrphanStartTimeUtc = download.ProcessStartTimeUtc;
                         warnings.Add(Ui("modAdd.downloadStillRunning"));
+                    }
+                    else
+                    {
+                        _modAddOrphanProcessId = null;
+                        _modAddOrphanStartTimeUtc = null;
+                    }
                     if (download.Cancelled)
                     {
                         SendModAddError(

@@ -275,6 +275,33 @@ describe("config editor characterization", () => {
     assert.match(label, /Maximale Spieleranzahl/);
   });
 
+  test("save sends the loaded file stamp and refreshes it after a successful save", async () => {
+    await app.send(iniLoaded(enEntries, "en", { stamp: "10:123" }));
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await app.click("#save-ini-btn");
+
+    const saveRequest = await app.lastSent();
+    assert.equal(saveRequest.action, "save_ini_file");
+    assert.equal(saveRequest.data.expectedStamp, "10:123");
+
+    await app.send({
+      type: "ini_saved",
+      payload: {
+        success: true,
+        message: "Saved.",
+        requestId: saveRequest.data.requestId,
+        stamp: "11:456"
+      }
+    });
+
+    await app.setValue('[data-key="MaxPlayers"]', "100");
+    await app.click("#save-ini-btn");
+
+    const nextSave = await app.lastSent();
+    assert.equal(nextSave.action, "save_ini_file");
+    assert.equal(nextSave.data.expectedStamp, "11:456");
+  });
+
   test("manual INI reload asks before discarding unsaved changes", async () => {
     await loadEntries(app);
     await app.setValue('[data-key="MaxPlayers"]', "99");
