@@ -42,6 +42,7 @@ public partial class MainForm : Form
     private List<object> _cachedHardwarePorts = new();
     private bool _modUpdateCheckInFlight;
     private ModUpdateChecker.ModUpdateCheckResult? _deferredModUpdateCheck;
+    private ModUpdateChecker.ModUpdateCheckResult? _activeModFlowDeferredCheck;
     private long _deferredModUpdateLaunchId;
     private bool _deferredModUpdateRequiresNewLaunch;
     private bool _userStopInProgress;

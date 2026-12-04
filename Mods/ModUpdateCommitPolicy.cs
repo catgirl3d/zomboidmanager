@@ -15,6 +15,12 @@ public static class ModUpdateCommitPolicy
         && autoRestartEnabled
         && maintenanceActive;
 
+    public static bool CanStartAutoRestart(
+        ServerBootState state,
+        bool rconConfigured) =>
+        state != ServerBootState.Offline
+        && rconConfigured;
+
     public static bool ShouldCommitDeferred(
         ServerBootState state,
         long launchId,

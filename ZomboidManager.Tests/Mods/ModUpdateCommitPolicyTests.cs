@@ -22,6 +22,23 @@ public class ModUpdateCommitPolicyTests
     }
 
     [Theory]
+    [InlineData(ServerBootState.Online, true, true)]
+    [InlineData(ServerBootState.Starting, true, true)]
+    [InlineData(ServerBootState.Unverified, true, true)]
+    [InlineData(ServerBootState.Offline, true, false)]
+    [InlineData(ServerBootState.Offline, false, false)]
+    [InlineData(ServerBootState.Online, false, false)]
+    public void CanStartAutoRestart_RequiresARunningServerAndRcon(
+        ServerBootState state,
+        bool rconConfigured,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            ModUpdateCommitPolicy.CanStartAutoRestart(state, rconConfigured));
+    }
+
+    [Theory]
     [InlineData(ServerBootState.Online, 5, 5, false, true, true)]
     [InlineData(ServerBootState.Unverified, 5, 5, false, true, true)]
     [InlineData(ServerBootState.Online, 5, 5, true, true, false)]

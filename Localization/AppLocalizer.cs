@@ -173,7 +173,11 @@ public static class AppLocalizer
             ["mods.updated"] = "Mods updated: {0}",
             ["mods.checkFailed"] = "Mod update check failed: {0}",
             ["mods.restartDeferredMaintenance"] =
-                "Mod updates found ({0}), but a server operation is in progress. The restart will be retried on the next mod check.",
+                "Mod updates found ({0}). The restart is pending until the server is started or restarted.",
+            ["mods.restartDeferredOffline"] =
+                "Mod updates found ({0}). The server is offline; the restart will wait until the server is started.",
+            ["mods.restartDeferredRcon"] =
+                "Mod updates found ({0}). RCON is not configured; auto-restart will wait until RCON is set up.",
             ["mods.manualCheck"] = "Manual Workshop mod update check…",
             ["mods.scheduledCheck"] = "Scheduled Workshop mod update check…",
             ["mods.workshopUpdatesDetected"] = "Workshop updates detected: {0}",
@@ -425,7 +429,11 @@ public static class AppLocalizer
             ["mods.updated"] = "Mods aktualisiert: {0}",
             ["mods.checkFailed"] = "Mod-Update-Prüfung fehlgeschlagen: {0}",
             ["mods.restartDeferredMaintenance"] =
-                "Mod-Updates gefunden ({0}), aber eine Server-Aktion läuft. Der Neustart wird bei der nächsten Mod-Prüfung erneut versucht.",
+                "Mod-Updates gefunden ({0}). Der Neustart bleibt ausstehend, bis der Server gestartet oder neu gestartet wird.",
+            ["mods.restartDeferredOffline"] =
+                "Mod-Updates gefunden ({0}). Der Server ist offline; der Neustart wartet, bis der Server gestartet wird.",
+            ["mods.restartDeferredRcon"] =
+                "Mod-Updates gefunden ({0}). RCON ist nicht konfiguriert; der Auto-Neustart wartet, bis RCON eingerichtet ist.",
             ["mods.manualCheck"] = "Manuelle Workshop-Mod-Update-Prüfung…",
             ["mods.scheduledCheck"] = "Geplante Workshop-Mod-Update-Prüfung…",
             ["mods.workshopUpdatesDetected"] = "Workshop-Updates erkannt: {0}",

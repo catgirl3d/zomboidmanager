@@ -235,9 +235,13 @@ public sealed class ModUpdateRestartFlow
                     }
                     catch (Exception ex)
                     {
+                        ct.ThrowIfCancellationRequested();
+
                         Fail("Could not read player count: " + ex.Message, log);
                         return;
                     }
+
+                    ct.ThrowIfCancellationRequested();
 
                     DateTime now = DateTime.Now;
                     bool timedOut;
@@ -301,19 +305,27 @@ public sealed class ModUpdateRestartFlow
                 }
             }
 
+            ct.ThrowIfCancellationRequested();
+
+            lock (_gate)
+                SetPhase_NoLock(ModUpdateRestartPhase.ShuttingDown, "Save → quit…");
+            RaiseStatusChanged();
+
+            ct.ThrowIfCancellationRequested();
+
             log("Mod-update restart: Restarting now.");
             string nowResp = await sendRconAsync(
                 BroadcastRconCommand.FormatOutgoingMessage("Restarting now"));
             if (IsRconFailure(nowResp))
                 log("Mod-update restart: final warning RCON failed (continuing): " + nowResp);
 
-            lock (_gate)
-                SetPhase_NoLock(ModUpdateRestartPhase.ShuttingDown, "Save → quit…");
-            RaiseStatusChanged();
-
             try
             {
                 await runCleanSaveQuitStartAsync(ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
             }
             catch (OperationCanceledException)
             {
