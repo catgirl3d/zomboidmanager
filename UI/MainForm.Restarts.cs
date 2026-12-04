@@ -82,6 +82,8 @@ public partial class MainForm
 
     private void HandleSaveRestartWarnings(JsonElement data)
     {
+        string? requestId = ReadRequestId(data);
+
         bool GetBool(string name, bool fallback)
         {
             if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty(name, out JsonElement value))
@@ -97,18 +99,33 @@ public partial class MainForm
 
         try
         {
-            _config.Announce10MinBeforeRestart = GetBool("announce10MinBeforeRestart", _config.Announce10MinBeforeRestart);
-            _config.Announce5MinBeforeRestart = GetBool("announce5MinBeforeRestart", _config.Announce5MinBeforeRestart);
-            ConfigManager.Save(_config);
+            AppConfig candidate = _config.CloneForSave();
+            candidate.Announce10MinBeforeRestart = GetBool(
+                "announce10MinBeforeRestart",
+                _config.Announce10MinBeforeRestart);
+            candidate.Announce5MinBeforeRestart = GetBool(
+                "announce5MinBeforeRestart",
+                _config.Announce5MinBeforeRestart);
+
+            ConfigManager.SaveImmediately(candidate);
+            _config.Announce10MinBeforeRestart = candidate.Announce10MinBeforeRestart;
+            _config.Announce5MinBeforeRestart = candidate.Announce5MinBeforeRestart;
             _scheduleManager.UpdateWarningSettings(
                 _config.Announce10MinBeforeRestart,
                 _config.Announce5MinBeforeRestart);
 
-            SendToWeb("restart_warnings_saved", new { success = true });
+            SendToWeb("restart_warnings_saved", new { success = true, requestId });
         }
         catch (Exception ex)
         {
-            SendToWeb("restart_warnings_saved", new { success = false, message = ex.Message });
+            SendToWeb("restart_warnings_saved", new
+            {
+                success = false,
+                message = ex.Message,
+                requestId,
+                announce10MinBeforeRestart = _config.Announce10MinBeforeRestart,
+                announce5MinBeforeRestart = _config.Announce5MinBeforeRestart
+            });
         }
     }
 

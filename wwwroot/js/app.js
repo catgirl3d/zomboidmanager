@@ -16,10 +16,12 @@
   let sandboxRenderedLanguage = "";
   let nextConfigLoadId = 1;
   let nextConfigSaveId = 1;
+  let nextRestartWarningSaveId = 1;
   let iniPendingLoad = null;
   let sandboxPendingLoad = null;
   const iniSaveState = { pending: null };
   const sandboxSaveState = { pending: null };
+  const restartWarningSaveState = { pending: null };
   let toastHideTimer = null;
   let toastFadeTimer = null;
   let hasAutoLoadedIni = false;
@@ -52,7 +54,7 @@
     return window.I18N?.getLang?.() || "en";
   }
 
-  function requestIniLoad(path, auto = false, protectDirty = false) {
+  function requestIniLoad(path, auto = false, protectDirty = false, snapshot = null) {
     if (!path) {
       if (!auto) {
         showToast(tr("config.noIni"), false);
@@ -61,13 +63,25 @@
     }
     const requestId = String(nextConfigLoadId++);
     hasAutoLoadedIni = true;
-    iniPendingLoad = { requestId, auto, protectDirty, language: currentUiLanguage() };
+    iniPendingLoad = {
+      requestId,
+      auto,
+      protectDirty,
+      snapshot,
+      language: currentUiLanguage()
+    };
     sendToCSharp("load_ini_file", { path, requestId });
   }
 
-  function requestSandboxLoad(path = "", auto = false, protectDirty = false) {
+  function requestSandboxLoad(path = "", auto = false, protectDirty = false, snapshot = null) {
     const requestId = String(nextConfigLoadId++);
-    sandboxPendingLoad = { requestId, auto, protectDirty, language: currentUiLanguage() };
+    sandboxPendingLoad = {
+      requestId,
+      auto,
+      protectDirty,
+      snapshot,
+      language: currentUiLanguage()
+    };
     sendToCSharp("load_sandbox", path ? { path, requestId } : { requestId });
   }
 
@@ -87,7 +101,12 @@
     if (dirty && !confirm(tr("config.discardEditsConfirm"))) {
       return false;
     }
-    requestIniLoad(path, false, !dirty);
+    requestIniLoad(
+      path,
+      false,
+      true,
+      collectIniValues("config-categories-container")
+    );
     return true;
   }
 
@@ -96,7 +115,12 @@
     if (dirty && !confirm(tr("config.discardEditsConfirm"))) {
       return false;
     }
-    requestSandboxLoad(path, false, !dirty);
+    requestSandboxLoad(
+      path,
+      false,
+      true,
+      collectIniValues("sandbox-categories-container")
+    );
     return true;
   }
 
@@ -272,9 +296,12 @@
     }
 
     const persistRestartWarnings = () => {
+      const requestId = String(nextRestartWarningSaveId++);
+      restartWarningSaveState.pending = requestId;
       sendToCSharp("save_restart_warnings", {
         announce10MinBeforeRestart: Boolean(document.getElementById("announce-10-min")?.checked),
-        announce5MinBeforeRestart: Boolean(document.getElementById("announce-5-min")?.checked)
+        announce5MinBeforeRestart: Boolean(document.getElementById("announce-5-min")?.checked),
+        requestId
       });
     };
 
@@ -930,6 +957,13 @@
       document
         .getElementById(containerId)
         ?.querySelector(".config-field.modified")
+    );
+  }
+
+  function configValuesMatch(containerId, snapshot) {
+    const current = collectIniValues(containerId);
+    return Object.keys(snapshot || {}).every(
+      (key) => String(current[key] ?? "") === String(snapshot[key] ?? "")
     );
   }
 
@@ -3767,9 +3801,24 @@
   }
 
   function handleCSharpRestartWarningsSaved(message) {
-    const success = message.payload?.success !== false;
+    const payload = message.payload || {};
+    const requestId = payload.requestId ? String(payload.requestId) : "";
+    if (requestId) {
+      if (!restartWarningSaveState.pending
+          || restartWarningSaveState.pending !== requestId) {
+        return;
+      }
+      restartWarningSaveState.pending = null;
+    }
+
+    const success = payload.success !== false;
+    if (!success
+        && (Object.prototype.hasOwnProperty.call(payload, "announce10MinBeforeRestart")
+            || Object.prototype.hasOwnProperty.call(payload, "announce5MinBeforeRestart"))) {
+      applyRestartWarnings(payload);
+    }
     showToast(
-      message.payload?.message || tr(success ? "common.saved" : "common.saveFailed"),
+      payload.message || tr(success ? "common.saved" : "common.saveFailed"),
       success
     );
   }
@@ -4170,9 +4219,14 @@
     }
 
     const dirty = isConfigDirty("sandbox-categories-container");
-    if (pending?.protectDirty && dirty) {
-      showToast(tr("config.loadDiscardedDirty"), false);
-      return;
+    if (pending?.protectDirty) {
+      const unchanged = pending.snapshot
+        ? configValuesMatch("sandbox-categories-container", pending.snapshot)
+        : !dirty;
+      if (!unchanged) {
+        showToast(tr("config.loadDiscardedDirty"), false);
+        return;
+      }
     }
     if (!loadPolicy.shouldApplyLoad({ requestId, pending, dirty })) {
       return;
@@ -4271,9 +4325,14 @@
 
     const container = document.getElementById("config-categories-container");
     const dirty = isConfigDirty("config-categories-container");
-    if (pending?.protectDirty && dirty) {
-      showToast(tr("config.loadDiscardedDirty"), false);
-      return;
+    if (pending?.protectDirty) {
+      const unchanged = pending.snapshot
+        ? configValuesMatch("config-categories-container", pending.snapshot)
+        : !dirty;
+      if (!unchanged) {
+        showToast(tr("config.loadDiscardedDirty"), false);
+        return;
+      }
     }
     if (!loadPolicy.shouldApplyLoad({ requestId, pending, dirty })) {
       return;

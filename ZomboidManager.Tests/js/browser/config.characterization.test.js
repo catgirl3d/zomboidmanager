@@ -726,6 +726,49 @@ describe("config editor characterization", () => {
     assert.match(await app.text("#toast"), /edited while it loaded/i);
   });
 
+  test("an edit after confirming an INI discard is kept", async () => {
+    await loadEntries(app);
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await setConfirm(app, true);
+    await app.clearSent();
+
+    await app.click("#load-ini-btn");
+    const request = await app.lastSent();
+    assert.equal(request.action, "load_ini_file");
+
+    await app.setValue('[data-key="MaxPlayers"]', "100");
+    await app.send(iniLoaded(enEntries, "en", { requestId: request.data.requestId }));
+
+    assert.equal(await app.value('[data-key="MaxPlayers"]'), "100");
+    assert.equal(await isModified(app, "MaxPlayers"), true);
+    assert.match(await app.text("#toast"), /edited while it loaded/i);
+  });
+
+  test("an edit after confirming a Sandbox discard is kept", async () => {
+    await app.send(sandboxLoaded(enEntries));
+    await app.page.selectOption("#config-editor-mode", "sandbox");
+    await app.setValue('#sandbox-categories-container [data-key="MaxPlayers"]', "99");
+    await setConfirm(app, true);
+    await app.clearSent();
+
+    await app.click("#load-sandbox-btn");
+    const request = await app.lastSent();
+    assert.equal(request.action, "load_sandbox");
+
+    await app.setValue('#sandbox-categories-container [data-key="MaxPlayers"]', "100");
+    await app.send(sandboxLoaded(enEntries, "en", { requestId: request.data.requestId }));
+
+    assert.equal(
+      await app.value('#sandbox-categories-container [data-key="MaxPlayers"]'),
+      "100"
+    );
+    assert.equal(
+      await isModified(app, "MaxPlayers", "sandbox-categories-container"),
+      true
+    );
+    assert.match(await app.text("#toast"), /edited while it loaded/i);
+  });
+
   test("Sandbox Load asks before discarding unsaved changes", async () => {
     await app.send(sandboxLoaded(enEntries));
     await app.page.selectOption("#config-editor-mode", "sandbox");
@@ -872,11 +915,66 @@ describe("config editor characterization", () => {
     await app.send({ type: "restart_warnings_saved", payload: { success: true } });
     assert.equal(await app.text("#toast"), "Saved.");
 
+    await app.page.evaluate(() => {
+      document.getElementById("announce-10-min").checked = true;
+      document.getElementById("announce-5-min").checked = false;
+    });
     await app.send({
       type: "restart_warnings_saved",
-      payload: { success: false, message: "Access denied" }
+      payload: {
+        success: false,
+        message: "Access denied",
+        announce10MinBeforeRestart: false,
+        announce5MinBeforeRestart: true
+      }
     });
     assert.equal(await app.text("#toast"), "Access denied");
+    assert.equal(
+      await app.page.locator("#announce-10-min").evaluate((el) => el.checked),
+      false
+    );
+    assert.equal(
+      await app.page.locator("#announce-5-min").evaluate((el) => el.checked),
+      true
+    );
+  });
+
+  test("a stale restart-warning failure does not roll back a newer save", async () => {
+    await app.page.locator('li[data-tab="restarts"]').click();
+    await app.page.evaluate(() => {
+      document.getElementById("announce-10-min").checked = false;
+      document.getElementById("announce-5-min").checked = false;
+    });
+
+    await app.page.locator("#announce-10-min").click();
+    const first = await app.lastSent();
+    assert.equal(first.action, "save_restart_warnings");
+    assert.ok(first.data.requestId);
+
+    await app.page.locator("#announce-10-min").click();
+    const second = await app.lastSent();
+    assert.notEqual(first.data.requestId, second.data.requestId);
+
+    await app.send({
+      type: "restart_warnings_saved",
+      payload: {
+        success: false,
+        message: "Old failure",
+        requestId: first.data.requestId,
+        announce10MinBeforeRestart: true,
+        announce5MinBeforeRestart: true
+      }
+    });
+    assert.equal(
+      await app.page.locator("#announce-10-min").evaluate((el) => el.checked),
+      false
+    );
+
+    await app.send({
+      type: "restart_warnings_saved",
+      payload: { success: true, requestId: second.data.requestId }
+    });
+    assert.equal(await app.text("#toast"), "Saved.");
   });
 
   test("a stale success followed by a failed save keeps the edit marked", async () => {
