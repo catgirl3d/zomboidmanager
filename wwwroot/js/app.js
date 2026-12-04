@@ -3054,7 +3054,7 @@
         : accessLevelLabel(level);
       return `<option value="access:${level}"${isCurrent ? " disabled" : ""}>${escapeHtml(label)}</option>`;
     }).join("");
-    return `<select class="player-action-menu btn-sm" aria-label="${escapeHtml(tr("players.actionsMenu"))}">
+    return `<select class="player-action-menu select-sm" aria-label="${escapeHtml(tr("players.actionsMenu"))}">
           <option value="">${tr("players.actionsMenu")}</option>
           <optgroup label="${escapeHtml(tr("players.groupModeration"))}">
             <option value="kick">${tr("players.kick")}</option>

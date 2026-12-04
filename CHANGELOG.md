@@ -7,6 +7,7 @@
 
 ### Improved
 - **Consistent icons** — navigation, buttons, headings, and tool cards use crisp SVG icons instead of platform emoji, so the UI looks the same on every Windows build
+- **Styled dropdowns** — every dropdown now matches the app's dark theme instead of the white system list: rounded menu, hover highlight, accent checkmark on the current value, group headers, and dimmed unavailable entries. Dropdowns are as tall as text fields, open downward unless there is no room, and long values no longer run under the arrow
 - **Restart warning feedback** — toggling the 10- and 5-minute restart warnings now writes immediately and confirms the save, or shows why it failed and restores the previous toggles
 
 ### Fixed
