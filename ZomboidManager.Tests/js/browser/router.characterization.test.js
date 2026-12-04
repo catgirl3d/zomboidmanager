@@ -220,10 +220,36 @@ describe("C# message router characterization", () => {
     assert.match(await app.text("#toast"), /Sprache/);
     assert.equal(
       await app.text('[data-i18n="nav.settings"]'),
-      "⚙️ Einstellungen"
+      "Einstellungen"
     );
     const sent = await app.sent();
     assert.ok(sent.some((message) => message.action === "get_server_status"));
+  });
+
+  test("scheduler status updates its label without losing the icon", async () => {
+    await app.send({ type: "scheduler_status", payload: { active: true } });
+
+    assert.equal(await app.text("#scheduler-toggle-label"), "Stop scheduler");
+    assert.equal(
+      await app.page.locator("#scheduler-toggle-icon").getAttribute("href"),
+      "#i-square"
+    );
+
+    await app.send({ type: "language_saved", payload: { language: "de" } });
+
+    assert.equal(await app.text("#scheduler-toggle-label"), "Scheduler stoppen");
+    assert.equal(
+      await app.page.locator("#scheduler-toggle-icon").getAttribute("href"),
+      "#i-square"
+    );
+
+    await app.send({ type: "scheduler_status", payload: { active: false } });
+
+    assert.equal(await app.text("#scheduler-toggle-label"), "Scheduler starten");
+    assert.equal(
+      await app.page.locator("#scheduler-toggle-icon").getAttribute("href"),
+      "#i-play"
+    );
   });
 
   test("messages delivered through the WebView listener are handled", async () => {

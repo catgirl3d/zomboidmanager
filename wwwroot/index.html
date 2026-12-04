@@ -7,6 +7,41 @@
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
+  <!-- Icons: Lucide (lucide.dev), ISC License. See icons/LICENSE-lucide.txt. -->
+  <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol>
+    <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+    <symbol id="i-car" viewBox="0 0 24 24"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></symbol>
+    <symbol id="i-chart-line" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></symbol>
+    <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-circle-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-coffee" viewBox="0 0 24 24"><path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></symbol>
+    <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+    <symbol id="i-flask-conical" viewBox="0 0 24 24"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="i-languages" viewBox="0 0 24 24"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/></symbol>
+    <symbol id="i-megaphone" viewBox="0 0 24 24"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></symbol>
+    <symbol id="i-message-circle" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></symbol>
+    <symbol id="i-package" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></symbol>
+    <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></symbol>
+    <symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+    <symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></symbol>
+    <symbol id="i-scroll-text" viewBox="0 0 24 24"><path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-square" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  </svg>
   <div class="app-shell">
     <aside class="sidebar">
       <div class="logo">
@@ -16,14 +51,38 @@
 
       <nav class="sidebar-nav">
         <ul>
-          <li class="active" data-tab="server" data-i18n="nav.server">🖥️ Server</li>
-          <li data-tab="stats" data-i18n="nav.stats">📈 Statistics</li>
-          <li data-tab="restarts" data-i18n="nav.restarts">🔄 Restarts</li>
-          <li data-tab="config" data-i18n="nav.config">⚙️ Config</li>
-          <li data-tab="rcon" data-i18n="nav.rcon">📡 RCON</li>
-          <li data-tab="tools" data-i18n="nav.tools">🛠️ Tools</li>
-          <li data-tab="settings" data-i18n="nav.settings">⚙️ Settings</li>
-          <li data-tab="help" data-i18n="nav.help">❓ Help</li>
+          <li class="active" data-tab="server">
+            <svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg>
+            <span data-i18n="nav.server">Server</span>
+          </li>
+          <li data-tab="stats">
+            <svg class="icon" aria-hidden="true"><use href="#i-chart-line"></use></svg>
+            <span data-i18n="nav.stats">Statistics</span>
+          </li>
+          <li data-tab="restarts">
+            <svg class="icon" aria-hidden="true"><use href="#i-rotate-ccw"></use></svg>
+            <span data-i18n="nav.restarts">Restarts</span>
+          </li>
+          <li data-tab="config">
+            <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+            <span data-i18n="nav.config">Config</span>
+          </li>
+          <li data-tab="rcon">
+            <svg class="icon" aria-hidden="true"><use href="#i-radio"></use></svg>
+            <span data-i18n="nav.rcon">RCON</span>
+          </li>
+          <li data-tab="tools">
+            <svg class="icon" aria-hidden="true"><use href="#i-wrench"></use></svg>
+            <span data-i18n="nav.tools">Tools</span>
+          </li>
+          <li data-tab="settings">
+            <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+            <span data-i18n="nav.settings">Settings</span>
+          </li>
+          <li data-tab="help">
+            <svg class="icon" aria-hidden="true"><use href="#i-circle-help"></use></svg>
+            <span data-i18n="nav.help">Help</span>
+          </li>
         </ul>
       </nav>
 
@@ -63,7 +122,7 @@
               <div class="dash-card dash-players-card">
                 <div class="dash-card-label" data-i18n="server.playersLabel">Players</div>
                 <div class="dash-players-main">
-                  <span class="dash-players-icon" aria-hidden="true">👥</span>
+                  <svg class="dash-players-icon icon" aria-hidden="true"><use href="#i-users"></use></svg>
                   <span id="server-players-count" class="dash-players-count">0 / –</span>
                 </div>
                 <div class="dash-progress">
@@ -102,10 +161,22 @@
             <div class="dash-card dash-control-card">
               <div class="dash-card-label" data-i18n="server.controlTitle">Server Control</div>
               <div class="button-row server-control-row">
-                <button class="btn success" type="button" id="btn-server-start" onclick="requestStartServer()" data-i18n="server.start">▶️ Start</button>
-                <button class="btn danger" type="button" id="btn-server-stop" onclick="requestStopServer()" data-i18n="server.stop">🛑 Stop</button>
-                <button class="btn danger" type="button" id="btn-server-restart" onclick="confirmManualRestart()" data-i18n="server.restart">⚠️ Restart</button>
-                <button class="btn secondary btn-push-right" type="button" onclick="sendToCSharp('get_server_status')" data-i18n="server.refresh">🔄 Refresh</button>
+                <button class="btn success" type="button" id="btn-server-start" onclick="requestStartServer()">
+                  <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>
+                  <span data-i18n="server.start">Start</span>
+                </button>
+                <button class="btn danger" type="button" id="btn-server-stop" onclick="requestStopServer()">
+                  <svg class="icon" aria-hidden="true"><use href="#i-square"></use></svg>
+                  <span data-i18n="server.stop">Stop</span>
+                </button>
+                <button class="btn danger" type="button" id="btn-server-restart" onclick="confirmManualRestart()">
+                  <svg class="icon" aria-hidden="true"><use href="#i-rotate-ccw"></use></svg>
+                  <span data-i18n="server.restart">Restart</span>
+                </button>
+                <button class="btn secondary btn-push-right" type="button" onclick="sendToCSharp('get_server_status')">
+                  <svg class="icon" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>
+                  <span data-i18n="server.refresh">Refresh</span>
+                </button>
               </div>
               <div id="server-control-warning" class="server-control-warning hidden" data-i18n="server.rconRequired">RCON is off. Stop and Restart are blocked to avoid data loss — type save, then quit in the server console.</div>
             </div>
@@ -221,8 +292,14 @@
               </label>
             </div>
             <div class="button-row">
-              <button class="btn" type="button" id="stats-save-settings" data-i18n="stats.save">💾 Save collection settings</button>
-              <button class="btn secondary" type="button" id="stats-refresh" data-i18n="stats.refresh">🔄 Refresh</button>
+              <button class="btn" type="button" id="stats-save-settings">
+                <svg class="icon" aria-hidden="true"><use href="#i-save"></use></svg>
+                <span data-i18n="stats.save">Save collection settings</span>
+              </button>
+              <button class="btn secondary" type="button" id="stats-refresh">
+                <svg class="icon" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>
+                <span data-i18n="stats.refresh">Refresh</span>
+              </button>
             </div>
           </div>
         </div>
@@ -262,8 +339,14 @@
             <div class="button-row">
               <button class="btn secondary" type="button" id="hours-select-all" data-i18n="restarts.selectAll">Select all</button>
               <button class="btn secondary" type="button" id="hours-select-none" data-i18n="restarts.selectNone">None</button>
-              <button class="btn" type="button" id="hours-save" data-i18n="restarts.save">💾 Save</button>
-              <button class="btn success" type="button" id="scheduler-toggle-btn" data-i18n="restarts.startScheduler">▶️ Start scheduler</button>
+              <button class="btn" type="button" id="hours-save">
+                <svg class="icon" aria-hidden="true"><use href="#i-save"></use></svg>
+                <span data-i18n="restarts.save">Save</span>
+              </button>
+              <button class="btn success" type="button" id="scheduler-toggle-btn">
+                <svg class="icon" aria-hidden="true"><use id="scheduler-toggle-icon" href="#i-play"></use></svg>
+                <span id="scheduler-toggle-label" data-i18n="restarts.startScheduler">Start scheduler</span>
+              </button>
             </div>
           </div>
           <div class="card">
@@ -320,7 +403,10 @@
             <div id="mod-restart-status" class="muted mod-restart-status" data-i18n="modRestart.statusIdle">Idle — no mod-update restart pending.</div>
             <div id="mod-restart-check-result" class="muted mod-restart-check-result"></div>
             <div class="button-row mod-restart-actions">
-              <button class="btn" type="button" id="mod-restart-save" data-i18n="modRestart.save">💾 Save</button>
+              <button class="btn" type="button" id="mod-restart-save">
+                <svg class="icon" aria-hidden="true"><use href="#i-save"></use></svg>
+                <span data-i18n="modRestart.save">Save</span>
+              </button>
               <button class="btn secondary" type="button" id="mod-restart-check" data-i18n="modRestart.checkNow">Check for Mod Updates Now</button>
               <button class="btn danger" type="button" id="mod-restart-now" data-i18n="modRestart.restartNow">Restart Now</button>
               <button class="btn secondary" type="button" id="mod-restart-schedule" data-i18n="modRestart.schedule">Schedule Restart In…</button>
@@ -335,7 +421,10 @@
 
         <div id="tab-config" class="tab-content hidden">
           <div class="info-banner">
-            <span data-i18n="config.bannerPath">📁 Zomboid data folder:</span>
+            <span class="icon-label">
+              <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+              <span data-i18n="config.bannerPath">Zomboid data folder:</span>
+            </span>
             <span id="config-server-path-info">Not configured</span>
             —
             <a href="#" onclick="event.preventDefault(); switchTab('settings')" style="color:var(--accent)" data-i18n="config.changeSettings">Change settings</a>
@@ -354,12 +443,21 @@
           <div class="card" id="config-profiles-card">
             <div class="button-row" style="justify-content: space-between; align-items: center;">
               <div>
-                <h3 style="margin:0" data-i18n="profiles.title">📂 Config Profiles</h3>
+                <h3 style="margin:0">
+                  <svg class="icon" aria-hidden="true"><use href="#i-folder-open"></use></svg>
+                  <span data-i18n="profiles.title">Config Profiles</span>
+                </h3>
                 <p class="muted" style="margin:4px 0 0" data-i18n="profiles.hint">Save named snapshots of your current server.ini + SandboxVars.lua and switch between them.</p>
               </div>
               <div class="button-row" style="margin:0">
-                <button class="btn" type="button" id="profile-save-btn" data-i18n="profiles.saveCurrent">💾 Save Current as Profile</button>
-                <button class="btn secondary" type="button" id="profile-refresh-btn" data-i18n="profiles.refresh">🔄 Refresh</button>
+                <button class="btn" type="button" id="profile-save-btn">
+                  <svg class="icon" aria-hidden="true"><use href="#i-save"></use></svg>
+                  <span data-i18n="profiles.saveCurrent">Save Current as Profile</span>
+                </button>
+                <button class="btn secondary" type="button" id="profile-refresh-btn">
+                  <svg class="icon" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>
+                  <span data-i18n="profiles.refresh">Refresh</span>
+                </button>
               </div>
             </div>
             <div id="config-profiles-list" class="config-profiles-list" style="margin-top:14px"></div>
@@ -369,14 +467,20 @@
             <div class="card">
               <h3 data-i18n="config.title">Server Configuration</h3>
               <label class="form-field">
-                <span data-i18n="config.iniLabel">📄 Server configuration (.ini)</span>
+                <span class="icon-label">
+                  <svg class="icon" aria-hidden="true"><use href="#i-file-text"></use></svg>
+                  <span data-i18n="config.iniLabel">Server configuration (.ini)</span>
+                </span>
                 <div class="path-row">
                   <input id="ini-file-path" type="text" readonly data-i18n-placeholder="config.iniPlaceholder" placeholder="e.g. ...\Zomboid\Server\servertest.ini" autocomplete="off" />
                   <button class="btn secondary" type="button" onclick="sendToCSharp('browse_ini_file')" data-i18n="config.browse">Browse</button>
                 </div>
               </label>
               <div class="button-row">
-                <button class="btn" type="button" id="load-ini-btn" onclick="requestIniLoad(document.getElementById('ini-file-path').value)" data-i18n="config.load">📂 Load configuration</button>
+                <button class="btn" type="button" id="load-ini-btn" onclick="requestIniLoad(document.getElementById('ini-file-path').value)">
+                  <svg class="icon" aria-hidden="true"><use href="#i-folder-open"></use></svg>
+                  <span data-i18n="config.load">Load configuration</span>
+                </button>
               </div>
             </div>
 
@@ -386,25 +490,43 @@
                 <div class="button-row" style="margin: 0;">
                   <button class="btn secondary" type="button" id="config-show-all" data-i18n="config.showAll">Show all</button>
                   <button class="btn secondary" type="button" id="config-hide-all" data-i18n="config.hideAll">Hide all</button>
-                  <button class="btn" type="button" id="save-ini-btn" data-i18n="config.save">💾 Save configuration</button>
-                  <button class="btn secondary" type="button" id="reload-ini-btn" data-i18n="config.reload">🔄 Reload</button>
+                  <button class="btn" type="button" id="save-ini-btn">
+                    <svg class="icon" aria-hidden="true"><use href="#i-save"></use></svg>
+                    <span data-i18n="config.save">Save configuration</span>
+                  </button>
+                  <button class="btn secondary" type="button" id="reload-ini-btn">
+                    <svg class="icon" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>
+                    <span data-i18n="config.reload">Reload</span>
+                  </button>
                 </div>
               </div>
-              <input id="config-search" type="text" data-i18n-placeholder="config.searchPlaceholder" placeholder="🔍 Search setting..." autocomplete="off" style="width: 100%; box-sizing: border-box; margin-bottom: 16px;" />
+              <input id="config-search" class="search-icon-input" type="text" data-i18n-placeholder="config.searchPlaceholder" placeholder="Search setting..." autocomplete="off" style="width: 100%; box-sizing: border-box; margin-bottom: 16px;" />
               <div id="config-categories-container"></div>
             </div>
           </div>
 
           <div id="config-sandbox-section" class="hidden">
             <div class="card">
-              <h3 data-i18n="sandbox.title">🧪 Sandbox Editor</h3>
+              <h3>
+                <svg class="icon" aria-hidden="true"><use href="#i-flask-conical"></use></svg>
+                <span data-i18n="sandbox.title">Sandbox Editor</span>
+              </h3>
               <p class="muted" data-i18n="sandbox.hint">Loads the SandboxVars.lua matching your current server.ini.</p>
               <div class="muted" id="sandbox-file-label"></div>
               <div class="button-row">
-                <button class="btn" type="button" onclick="requestSandboxLoad()" data-i18n="sandbox.load">📂 Load SandboxVars</button>
+                <button class="btn" type="button" onclick="requestSandboxLoad()">
+                  <svg class="icon" aria-hidden="true"><use href="#i-folder-open"></use></svg>
+                  <span data-i18n="sandbox.load">Load SandboxVars</span>
+                </button>
                 <button class="btn secondary" type="button" onclick="sendToCSharp('browse_sandbox_file')" data-i18n="sandbox.browse">Browse…</button>
-                <button class="btn" type="button" id="save-sandbox-btn" data-i18n="sandbox.save">💾 Save</button>
-                <button class="btn secondary" type="button" id="reload-sandbox-btn" data-i18n="sandbox.reload">🔄 Reload</button>
+                <button class="btn" type="button" id="save-sandbox-btn">
+                  <svg class="icon" aria-hidden="true"><use href="#i-save"></use></svg>
+                  <span data-i18n="sandbox.save">Save</span>
+                </button>
+                <button class="btn secondary" type="button" id="reload-sandbox-btn">
+                  <svg class="icon" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>
+                  <span data-i18n="sandbox.reload">Reload</span>
+                </button>
               </div>
             </div>
             <div class="card" id="sandbox-editor-card">
@@ -412,7 +534,7 @@
                 <button class="btn secondary" type="button" id="sandbox-show-all" data-i18n="config.showAll">Show all</button>
                 <button class="btn secondary" type="button" id="sandbox-hide-all" data-i18n="config.hideAll">Hide all</button>
               </div>
-              <input id="sandbox-search" type="text" data-i18n-placeholder="sandbox.searchPlaceholder" placeholder="🔍 Search sandbox setting..." autocomplete="off" style="width: 100%; box-sizing: border-box; margin-bottom: 16px;" />
+              <input id="sandbox-search" class="search-icon-input" type="text" data-i18n-placeholder="sandbox.searchPlaceholder" placeholder="Search sandbox setting..." autocomplete="off" style="width: 100%; box-sizing: border-box; margin-bottom: 16px;" />
               <div id="sandbox-categories-container"></div>
             </div>
           </div>
@@ -420,7 +542,10 @@
 
         <div id="tab-rcon" class="tab-content hidden">
           <div class="info-banner">
-            <span data-i18n="rcon.banner">🔌 Connection:</span>
+            <span class="icon-label">
+              <svg class="icon" aria-hidden="true"><use href="#i-plug"></use></svg>
+              <span data-i18n="rcon.banner">Connection:</span>
+            </span>
             <span id="rcon-connection-info">Not configured</span>
             —
             <a href="#" onclick="event.preventDefault(); switchTab('settings')" style="color:var(--accent)" data-i18n="config.changeSettings">Change settings</a>
@@ -436,10 +561,22 @@
           <div class="card">
             <h3 data-i18n="rcon.quickTitle">Quick Commands</h3>
             <div class="quick-commands">
-              <button class="btn secondary" type="button" id="rcon-quick-players" data-i18n="rcon.players">👥 List players</button>
-              <button class="btn secondary" type="button" id="rcon-quick-save" data-i18n="rcon.saveWorld">💾 Save world</button>
-              <button class="btn secondary" type="button" id="rcon-quick-msg" data-i18n="rcon.message">📢 Server message</button>
-              <button class="btn secondary" type="button" id="rcon-quick-quit" data-i18n="rcon.quit">🛑 Stop server</button>
+              <button class="btn secondary" type="button" id="rcon-quick-players">
+                <svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg>
+                <span data-i18n="rcon.players">List players</span>
+              </button>
+              <button class="btn secondary" type="button" id="rcon-quick-save">
+                <svg class="icon" aria-hidden="true"><use href="#i-save"></use></svg>
+                <span data-i18n="rcon.saveWorld">Save world</span>
+              </button>
+              <button class="btn secondary" type="button" id="rcon-quick-msg">
+                <svg class="icon" aria-hidden="true"><use href="#i-megaphone"></use></svg>
+                <span data-i18n="rcon.message">Server message</span>
+              </button>
+              <button class="btn secondary" type="button" id="rcon-quick-quit">
+                <svg class="icon" aria-hidden="true"><use href="#i-square"></use></svg>
+                <span data-i18n="rcon.quit">Stop server</span>
+              </button>
             </div>
           </div>
         </div>
@@ -447,47 +584,58 @@
         <div id="tab-tools" class="tab-content hidden">
           <div class="tools-grid" id="tools-grid">
             <div class="card tool-card tool-card-reserved hidden" aria-hidden="true" data-tool="live-map" onclick="alert(t('tools.comingSoon'))">
-              <h3>🗺️ <span data-i18n="tools.liveMap">Live Map</span></h3>
+              <h3><svg class="icon" aria-hidden="true"><use href="#i-map"></use></svg>
+              <span data-i18n="tools.liveMap">Live Map</span></h3>
               <p data-i18n="tools.liveMapDesc">Opens the server live map in your browser</p>
             </div>
             <div class="card tool-card tool-card-reserved hidden" aria-hidden="true" data-tool="items" onclick="alert(t('tools.comingSoon'))">
-              <h3>📦 <span data-i18n="tools.items">Item List</span></h3>
+              <h3><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg>
+              <span data-i18n="tools.items">Item List</span></h3>
               <p data-i18n="tools.itemsDesc">Searchable list of all spawnable items</p>
             </div>
             <div class="card tool-card tool-card-reserved hidden" aria-hidden="true" data-tool="vehicles" onclick="alert(t('tools.comingSoon'))">
-              <h3>🚗 <span data-i18n="tools.vehicles">Vehicle List</span></h3>
+              <h3><svg class="icon" aria-hidden="true"><use href="#i-car"></use></svg>
+              <span data-i18n="tools.vehicles">Vehicle List</span></h3>
               <p data-i18n="tools.vehiclesDesc">Overview of all vehicles and spawn rates</p>
             </div>
             <div class="card tool-card" id="tool-mod-list" onclick="openModListTool()">
-              <h3>🧩 <span data-i18n="tools.modList">Mod Manager</span></h3>
+              <h3><svg class="icon" aria-hidden="true"><use href="#i-puzzle"></use></svg>
+              <span data-i18n="tools.modList">Mod Manager</span></h3>
               <p data-i18n="tools.modListDesc">Workshop & Mod IDs from server.ini with Steam links</p>
             </div>
             <div class="card tool-card" onclick="openBackupTool()">
-              <h3>💾 <span data-i18n="tools.backup">Backup Manager</span></h3>
+              <h3><svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg>
+              <span data-i18n="tools.backup">Backup Manager</span></h3>
               <p data-i18n="tools.backupDesc">Date-sorted backups of important server files</p>
             </div>
             <div class="card tool-card" onclick="openBroadcastTool()">
-              <h3>📢 <span data-i18n="tools.broadcaster">Server Broadcaster</span></h3>
+              <h3><svg class="icon" aria-hidden="true"><use href="#i-megaphone"></use></svg>
+              <span data-i18n="tools.broadcaster">Server Broadcaster</span></h3>
               <p data-i18n="tools.broadcasterDesc">Schedule up to 5 automatic chat messages via RCON</p>
             </div>
             <div class="card tool-card" onclick="openPlayersTool()">
-              <h3>👥 <span data-i18n="tools.players">Player Management</span></h3>
+              <h3><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg>
+              <span data-i18n="tools.players">Player Management</span></h3>
               <p data-i18n="tools.playersDesc">Kick, ban, whitelist, admin rights</p>
             </div>
             <div class="card tool-card" id="tool-server-update" onclick="requestServerUpdate()">
-              <h3>🔄 <span data-i18n="tools.steamcmd">SteamCMD Update</span></h3>
+              <h3><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+              <span data-i18n="tools.steamcmd">SteamCMD Update</span></h3>
               <p data-i18n="tools.steamcmdDesc">Update the dedicated server via SteamCMD</p>
             </div>
             <div class="card tool-card" onclick="openDiscordTool()">
-              <h3>📣 <span data-i18n="tools.discordEvents">Discord Events</span></h3>
+              <h3><svg class="icon" aria-hidden="true"><use href="#i-bell"></use></svg>
+              <span data-i18n="tools.discordEvents">Discord Events</span></h3>
               <p data-i18n="tools.discordEventsDesc">Notify Discord on restarts and player joins</p>
             </div>
             <div class="card tool-card" onclick="openAdminCommandsTool()">
-              <h3>📘 <span data-i18n="tools.adminCommands">Admin Command Reference</span></h3>
+              <h3><svg class="icon" aria-hidden="true"><use href="#i-book-open"></use></svg>
+              <span data-i18n="tools.adminCommands">Admin Command Reference</span></h3>
               <p data-i18n="tools.adminCommandsDesc">Build 42 admin commands with English/German search</p>
             </div>
             <div class="card tool-card" onclick="openLogViewerTool()">
-              <h3>📜 <span data-i18n="tools.logViewer">Log Analyzer</span></h3>
+              <h3><svg class="icon" aria-hidden="true"><use href="#i-scroll-text"></use></svg>
+              <span data-i18n="tools.logViewer">Log Analyzer</span></h3>
               <p data-i18n="tools.logViewerDesc">Parse, filter and inspect server and Zomboid log files</p>
             </div>
           </div>
@@ -495,14 +643,23 @@
           <div id="mod-list-panel" class="card hidden">
             <div class="button-row" style="justify-content: space-between; align-items: center;">
               <div>
-                <h3 style="margin:0" data-i18n="mod.title">🧩 Mod Manager</h3>
+                <h3 style="margin:0">
+                  <svg class="icon" aria-hidden="true"><use href="#i-puzzle"></use></svg>
+                  <span data-i18n="mod.title">Mod Manager</span>
+                </h3>
                 <div class="muted" id="mod-list-source"></div>
               </div>
               <div class="button-row" style="margin:0">
                 <button class="btn secondary" type="button" id="mod-view-tiles" data-i18n="mod.tiles">Tiles</button>
                 <button class="btn secondary" type="button" id="mod-view-list" data-i18n="mod.list">List</button>
-                <button class="btn secondary" type="button" onclick="sendToCSharp('get_mod_list')" data-i18n="mod.refresh">🔄 Refresh</button>
-                <button class="btn secondary" type="button" onclick="closeModListTool()" data-i18n="mod.close">✕ Close</button>
+                <button class="btn secondary" type="button" onclick="sendToCSharp('get_mod_list')">
+                  <svg class="icon" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>
+                  <span data-i18n="mod.refresh">Refresh</span>
+                </button>
+                <button class="btn secondary" type="button" onclick="closeModListTool()">
+                  <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+                  <span data-i18n="mod.close">Close</span>
+                </button>
               </div>
             </div>
             <div class="settings-section mod-bundle-section" style="margin-top:16px">
@@ -514,7 +671,10 @@
               <div id="mod-list-mapping-warnings" class="muted" style="margin-top:8px"></div>
               <div class="button-row" style="margin-top:12px;flex-wrap:wrap">
                 <button class="btn secondary" type="button" id="mod-list-mapping-add" data-i18n="modMapping.add">+ Add bundle</button>
-                <button class="btn" type="button" id="mod-list-mapping-save" data-i18n="modMapping.save">💾 Save bundles</button>
+                <button class="btn" type="button" id="mod-list-mapping-save">
+                  <svg class="icon" aria-hidden="true"><use href="#i-save"></use></svg>
+                  <span data-i18n="modMapping.save">Save bundles</span>
+                </button>
               </div>
             </div>
             <div id="mod-list-stats" class="muted mod-list-stats"></div>
@@ -526,13 +686,25 @@
           <div id="backup-panel" class="card hidden">
             <div class="button-row" style="justify-content: space-between; align-items: center;">
               <div>
-                <h3 style="margin:0" data-i18n="backup.title">💾 Backup Manager</h3>
+                <h3 style="margin:0">
+                  <svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg>
+                  <span data-i18n="backup.title">Backup Manager</span>
+                </h3>
                 <p class="muted" style="margin:4px 0 0" data-i18n="backup.hint">Creates a dated folder under Backups/ with important files only.</p>
               </div>
               <div class="button-row" style="margin:0">
-                <button class="btn" type="button" onclick="sendToCSharp('create_backup')" data-i18n="backup.create">💾 Create backup now</button>
-                <button class="btn secondary" type="button" onclick="sendToCSharp('list_backups')" data-i18n="backup.refresh">🔄 Refresh list</button>
-                <button class="btn secondary" type="button" onclick="closeBackupTool()" data-i18n="backup.close">✕ Close</button>
+                <button class="btn" type="button" onclick="sendToCSharp('create_backup')">
+                  <svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg>
+                  <span data-i18n="backup.create">Create backup now</span>
+                </button>
+                <button class="btn secondary" type="button" onclick="sendToCSharp('list_backups')">
+                  <svg class="icon" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>
+                  <span data-i18n="backup.refresh">Refresh list</span>
+                </button>
+                <button class="btn secondary" type="button" onclick="closeBackupTool()">
+                  <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+                  <span data-i18n="backup.close">Close</span>
+                </button>
               </div>
             </div>
             <div id="backup-list" class="backup-list" style="margin-top:16px"></div>
@@ -573,7 +745,10 @@
               </div>
               <div id="backup-next-label" class="muted" style="margin-top:12px"></div>
               <div class="button-row" style="margin-top:12px">
-                <button class="btn" type="button" id="backup-schedule-save" data-i18n="backup.scheduleSave">💾 Save schedule</button>
+                <button class="btn" type="button" id="backup-schedule-save">
+                  <svg class="icon" aria-hidden="true"><use href="#i-save"></use></svg>
+                  <span data-i18n="backup.scheduleSave">Save schedule</span>
+                </button>
               </div>
             </div>
           </div>
@@ -581,12 +756,21 @@
           <div id="broadcast-panel" class="card hidden">
             <div class="button-row" style="justify-content: space-between; align-items: center;">
               <div>
-                <h3 style="margin:0" data-i18n="broadcast.title">📢 Server Broadcaster</h3>
+                <h3 style="margin:0">
+                  <svg class="icon" aria-hidden="true"><use href="#i-megaphone"></use></svg>
+                  <span data-i18n="broadcast.title">Server Broadcaster</span>
+                </h3>
                 <p class="muted" style="margin:4px 0 0" data-i18n="broadcast.hint">Schedule up to 5 messages via RCON (vanilla uses servermsg banner). Skips when the server or RCON is offline.</p>
               </div>
               <div class="button-row" style="margin:0">
-                <button class="btn" type="button" id="broadcast-save-btn" data-i18n="broadcast.save">💾 Save</button>
-                <button class="btn secondary" type="button" onclick="closeBroadcastTool()" data-i18n="broadcast.close">✕ Close</button>
+                <button class="btn" type="button" id="broadcast-save-btn">
+                  <svg class="icon" aria-hidden="true"><use href="#i-save"></use></svg>
+                  <span data-i18n="broadcast.save">Save</span>
+                </button>
+                <button class="btn secondary" type="button" onclick="closeBroadcastTool()">
+                  <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+                  <span data-i18n="broadcast.close">Close</span>
+                </button>
               </div>
             </div>
             <div id="broadcast-slots" class="broadcast-slots" style="margin-top:16px"></div>
@@ -595,12 +779,21 @@
           <div id="players-panel" class="card hidden">
             <div class="button-row" style="justify-content: space-between; align-items: center;">
               <div>
-                <h3 style="margin:0" data-i18n="players.title">👥 Player Management</h3>
+                <h3 style="margin:0">
+                  <svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg>
+                  <span data-i18n="players.title">Player Management</span>
+                </h3>
                 <p class="muted" style="margin:4px 0 0" data-i18n="players.hint">Actions use local RCON only.</p>
               </div>
               <div class="button-row" style="margin:0">
-                <button class="btn secondary" type="button" onclick="sendToCSharp('get_player_list')" data-i18n="players.refresh">🔄 Refresh</button>
-                <button class="btn secondary" type="button" onclick="closePlayersTool()" data-i18n="players.close">✕ Close</button>
+                <button class="btn secondary" type="button" onclick="sendToCSharp('get_player_list')">
+                  <svg class="icon" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>
+                  <span data-i18n="players.refresh">Refresh</span>
+                </button>
+                <button class="btn secondary" type="button" onclick="closePlayersTool()">
+                  <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+                  <span data-i18n="players.close">Close</span>
+                </button>
               </div>
             </div>
             <label class="form-field" style="margin-top:12px;max-width:360px">
@@ -615,7 +808,10 @@
                   <h4 style="margin:0" data-i18n="whitelist.title">Whitelist</h4>
                   <p class="muted" style="margin:4px 0 0" data-i18n="whitelist.hint">Accounts in db/{world}.db. Add/remove uses RCON (adduser / removeuserfromwhitelist). Requires the server to be running.</p>
                 </div>
-                <button class="btn secondary btn-sm" type="button" onclick="sendToCSharp('get_whitelist')" data-i18n="whitelist.refresh">🔄 Refresh</button>
+                <button class="btn secondary btn-sm" type="button" onclick="sendToCSharp('get_whitelist')">
+                  <svg class="icon" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>
+                  <span data-i18n="whitelist.refresh">Refresh</span>
+                </button>
               </div>
               <div id="whitelist-open-note" class="info-banner hidden" style="margin-top:12px" data-i18n="whitelist.openNote">Whitelist is configured but the server currently allows open join (Open=true in server settings). Change this in Config if you want to enforce the whitelist.</div>
               <div id="whitelist-meta" class="muted" style="margin-top:8px"></div>
@@ -713,10 +909,16 @@
           <div id="discord-panel" class="card hidden">
             <div class="button-row" style="justify-content: space-between; align-items: center;">
               <div>
-                <h3 style="margin:0" data-i18n="discord.title">📣 Discord Events</h3>
+                <h3 style="margin:0">
+                  <svg class="icon" aria-hidden="true"><use href="#i-bell"></use></svg>
+                  <span data-i18n="discord.title">Discord Events</span>
+                </h3>
                 <p class="muted" style="margin:4px 0 0" data-i18n="discord.hint">Posts to your Discord channel via webhook (local config only).</p>
               </div>
-              <button class="btn secondary" type="button" onclick="closeDiscordTool()" data-i18n="discord.close">✕ Close</button>
+              <button class="btn secondary" type="button" onclick="closeDiscordTool()">
+                <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+                <span data-i18n="discord.close">Close</span>
+              </button>
             </div>
             <label class="form-field">
               <span data-i18n="discord.webhook">Webhook URL</span>
@@ -730,7 +932,10 @@
             <p class="muted" style="margin:0 0 10px" data-i18n="discord.eventsHint">Each event can be enabled separately and uses its own message template. Placeholders are listed inside each slot.</p>
             <div id="discord-events" class="broadcast-slots"></div>
             <div class="button-row" style="margin-top:12px">
-              <button class="btn" type="button" id="discord-save-btn" data-i18n="discord.save">💾 Save Discord settings</button>
+              <button class="btn" type="button" id="discord-save-btn">
+                <svg class="icon" aria-hidden="true"><use href="#i-save"></use></svg>
+                <span data-i18n="discord.save">Save Discord settings</span>
+              </button>
               <button class="btn secondary" type="button" id="discord-test-btn" data-i18n="discord.test">Send test message</button>
             </div>
             <div id="discord-result" class="muted" style="margin-top:8px"></div>
@@ -739,10 +944,16 @@
           <div id="admin-commands-panel" class="card hidden">
             <div class="button-row" style="justify-content: space-between; align-items: center;">
               <div>
-                <h3 style="margin:0" data-i18n="adminCmd.title">📘 Admin Command Reference</h3>
+                <h3 style="margin:0">
+                  <svg class="icon" aria-hidden="true"><use href="#i-book-open"></use></svg>
+                  <span data-i18n="adminCmd.title">Admin Command Reference</span>
+                </h3>
                 <p class="muted" style="margin:4px 0 0" data-i18n="adminCmd.hint">Build 42 reference only — run commands via the RCON tab.</p>
               </div>
-              <button class="btn secondary" type="button" onclick="closeAdminCommandsTool()" data-i18n="adminCmd.close">✕ Close</button>
+              <button class="btn secondary" type="button" onclick="closeAdminCommandsTool()">
+                <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+                <span data-i18n="adminCmd.close">Close</span>
+              </button>
             </div>
             <div class="form-grid" style="margin-top:12px">
               <label class="form-field form-field-full">
@@ -768,13 +979,25 @@
           <div id="log-viewer-panel" class="card hidden">
             <div class="button-row" style="justify-content: space-between; align-items: center;">
               <div>
-                <h3 style="margin:0" data-i18n="logViewer.title">📜 Log Analyzer</h3>
+                <h3 style="margin:0">
+                  <svg class="icon" aria-hidden="true"><use href="#i-scroll-text"></use></svg>
+                  <span data-i18n="logViewer.title">Log Analyzer</span>
+                </h3>
                 <p class="muted" style="margin:4px 0 0" data-i18n="logViewer.hint">Parse logs from the server logs folder and Zomboid\Logs.</p>
               </div>
               <div class="button-row" style="margin:0">
-                <button class="btn secondary" type="button" onclick="sendToCSharp('browse_log_file')" data-i18n="logViewer.openFile">📂 Open file</button>
-                <button class="btn secondary" type="button" onclick="sendToCSharp('list_logs')" data-i18n="logViewer.refresh">🔄 Refresh</button>
-                <button class="btn secondary" type="button" onclick="closeLogViewerTool()" data-i18n="logViewer.close">✕ Close</button>
+                <button class="btn secondary" type="button" onclick="sendToCSharp('browse_log_file')">
+                  <svg class="icon" aria-hidden="true"><use href="#i-folder-open"></use></svg>
+                  <span data-i18n="logViewer.openFile">Open file</span>
+                </button>
+                <button class="btn secondary" type="button" onclick="sendToCSharp('list_logs')">
+                  <svg class="icon" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>
+                  <span data-i18n="logViewer.refresh">Refresh</span>
+                </button>
+                <button class="btn secondary" type="button" onclick="closeLogViewerTool()">
+                  <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+                  <span data-i18n="logViewer.close">Close</span>
+                </button>
               </div>
             </div>
             <div id="log-viewer-paths" class="muted" style="margin-top:10px"></div>
@@ -839,7 +1062,10 @@
           <div class="card">
             <h3 data-i18n="settings.title">Server connection & paths</h3>
             <div class="settings-section">
-              <h4 data-i18n="settings.langTitle">🌐 Language</h4>
+              <h4>
+                <svg class="icon" aria-hidden="true"><use href="#i-languages"></use></svg>
+                <span data-i18n="settings.langTitle">Language</span>
+              </h4>
               <label class="form-field">
                 <span data-i18n="settings.langLabel">App language</span>
                 <select id="settings-ui-language">
@@ -849,7 +1075,10 @@
               </label>
             </div>
             <div class="settings-section">
-              <h4 data-i18n="settings.pathsTitle">📁 Paths</h4>
+              <h4>
+                <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+                <span data-i18n="settings.pathsTitle">Paths</span>
+              </h4>
               <label class="form-field">
                 <span data-i18n="settings.serverFolder">Server folder</span>
                 <div class="path-row">
@@ -885,7 +1114,10 @@
               </label>
             </div>
             <div class="settings-section">
-              <h4 data-i18n="settings.rconTitle">🔌 RCON connection</h4>
+              <h4>
+                <svg class="icon" aria-hidden="true"><use href="#i-plug"></use></svg>
+                <span data-i18n="settings.rconTitle">RCON connection</span>
+              </h4>
               <div class="form-grid">
                 <label class="form-field"><span data-i18n="settings.rconHost">Server IP / Host</span><input id="settings-rcon-host" type="text" value="127.0.0.1" autocomplete="off" /></label>
                 <label class="form-field"><span data-i18n="settings.rconPort">RCON Port</span><input id="settings-rcon-port" type="number" value="27015" autocomplete="off" /></label>
@@ -893,14 +1125,20 @@
               </div>
             </div>
             <div class="settings-section">
-              <h4 data-i18n="settings.testTitle">✅ Test connection</h4>
+              <h4>
+                <svg class="icon" aria-hidden="true"><use href="#i-circle-check"></use></svg>
+                <span data-i18n="settings.testTitle">Test connection</span>
+              </h4>
               <div class="button-row" style="align-items: center;">
                 <button class="btn secondary" type="button" onclick="sendToCSharp('test_rcon_connection')" data-i18n="settings.testBtn">Test connection</button>
                 <span id="rcon-test-result"></span>
               </div>
             </div>
             <div class="button-row">
-              <button class="btn" type="button" id="save-all-settings-btn" data-i18n="settings.saveAll">💾 Save all settings</button>
+              <button class="btn" type="button" id="save-all-settings-btn">
+                <svg class="icon" aria-hidden="true"><use href="#i-save"></use></svg>
+                <span data-i18n="settings.saveAll">Save all settings</span>
+              </button>
             </div>
           </div>
         </div>
@@ -913,9 +1151,18 @@
               Zomboid Manager manages your Project Zomboid Dedicated Server: automated restarts, RCON control, and server tools — all in one place.
             </p>
             <div class="button-row">
-              <button class="btn" type="button" onclick="sendToCSharp('check_updates')" data-i18n="help.updates">🔄 Update</button>
-              <button class="btn secondary" type="button" onclick="sendToCSharp('open_discord')" data-i18n="help.discord">💬 Discord</button>
-              <button class="btn secondary" type="button" onclick="sendToCSharp('open_donate')" data-i18n="help.donate">☕ Donate</button>
+              <button class="btn" type="button" onclick="sendToCSharp('check_updates')">
+                <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                <span data-i18n="help.updates">Update</span>
+              </button>
+              <button class="btn secondary" type="button" onclick="sendToCSharp('open_discord')">
+                <svg class="icon" aria-hidden="true"><use href="#i-message-circle"></use></svg>
+                <span data-i18n="help.discord">Discord</span>
+              </button>
+              <button class="btn secondary" type="button" onclick="sendToCSharp('open_donate')">
+                <svg class="icon" aria-hidden="true"><use href="#i-coffee"></use></svg>
+                <span data-i18n="help.donate">Donate</span>
+              </button>
             </div>
             <p class="help-footer" data-i18n="help.footer">Built for the Project Zomboid community</p>
           </div>
@@ -928,7 +1175,10 @@
 
   <div id="language-modal" class="modal hidden">
     <div class="modal-card">
-      <h2 data-i18n="lang.modalTitle">🌐 Choose language</h2>
+      <h2>
+        <svg class="icon" aria-hidden="true"><use href="#i-languages"></use></svg>
+        <span data-i18n="lang.modalTitle">Choose language</span>
+      </h2>
       <p class="muted" data-i18n="lang.modalHint">You can change this later in Settings.</p>
       <select id="language-modal-select" style="width:100%; margin: 12px 0;">
         <option value="de">Deutsch</option>
@@ -962,7 +1212,10 @@
     <div class="modal-card modal-card-wide">
       <div class="button-row" style="justify-content:space-between;align-items:center">
         <h2 style="margin:0" data-i18n="logViewer.systemInfoTitle">System info</h2>
-        <button class="btn secondary" type="button" id="log-system-modal-close" data-i18n="logViewer.close">✕ Close</button>
+        <button class="btn secondary" type="button" id="log-system-modal-close">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+          <span data-i18n="logViewer.close">Close</span>
+        </button>
       </div>
       <div id="log-system-modal-body" class="log-info-list" style="margin-top:12px"></div>
     </div>
@@ -972,7 +1225,10 @@
     <div class="modal-card modal-card-wide">
       <div class="button-row" style="justify-content:space-between;align-items:center">
         <h2 style="margin:0" data-i18n="logViewer.modInfoTitle">Mods in this log</h2>
-        <button class="btn secondary" type="button" id="log-mod-modal-close" data-i18n="logViewer.close">✕ Close</button>
+        <button class="btn secondary" type="button" id="log-mod-modal-close">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+          <span data-i18n="logViewer.close">Close</span>
+        </button>
       </div>
       <div id="log-mod-modal-body" class="log-info-list" style="margin-top:12px"></div>
     </div>
@@ -982,7 +1238,10 @@
     <div class="modal-card modal-card-wide">
       <div class="button-row" style="justify-content:space-between;align-items:center">
         <h2 style="margin:0" data-i18n="server.playersModalTitle">Connected players</h2>
-        <button class="btn secondary" type="button" id="players-modal-close" data-i18n="mod.close">✕ Close</button>
+        <button class="btn secondary" type="button" id="players-modal-close">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+          <span data-i18n="mod.close">Close</span>
+        </button>
       </div>
       <div id="players-modal-list" class="players-list" style="margin-top:12px"></div>
       <pre id="players-modal-raw" class="muted" style="white-space:pre-wrap;margin-top:12px;font-size:12px"></pre>

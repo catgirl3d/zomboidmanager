@@ -2,6 +2,9 @@
 
 ## v1.1.1 (unreleased)
 
+### Improved
+- **Consistent icons** — navigation, buttons, headings, and tool cards use crisp SVG icons instead of platform emoji, so the UI looks the same on every Windows build
+
 ### Fixed
 - **SteamCMD update lock** — Start, Stop, Restart, and mod-update restarts are blocked while a SteamCMD update is writing server files, with the affected buttons disabled; an update also refuses to start while a stop, restart, or mod-update restart is running
 - **Close during maintenance** — the manager cannot close while a SteamCMD update, stop, restart, or mod-update restart is in progress, so a pending restart cannot start the server after the window closes and SteamCMD does not keep writing files in the background
