@@ -89,6 +89,7 @@ public partial class MainForm
 
     private void HandleSaveSandbox(JsonElement data)
     {
+        string? requestId = ReadRequestId(data);
         try
         {
             string path = data.GetProperty("path").GetString()
@@ -102,11 +103,21 @@ public partial class MainForm
                 throw new ArgumentException("Could not deserialize sandbox values.");
 
             SandboxManager.WriteSandbox(path, values);
-            SendToWeb("sandbox_saved", new { success = true, message = Ui("config.sandboxSaved") });
+            SendToWeb("sandbox_saved", new
+            {
+                success = true,
+                message = Ui("config.sandboxSaved"),
+                requestId
+            });
         }
         catch (Exception ex)
         {
-            SendToWeb("sandbox_saved", new { success = false, message = Ui("config.error", ex.Message) });
+            SendToWeb("sandbox_saved", new
+            {
+                success = false,
+                message = Ui("config.error", ex.Message),
+                requestId
+            });
         }
     }
 
@@ -186,7 +197,7 @@ public partial class MainForm
             catch (Exception ex)
             {
                 Debug.WriteLine($"BrowseIniFile failed: {ex}");
-                SendToWeb("ini_saved", new { success = false, message = Ui("config.dialogError", ex.Message) });
+                SendToWeb("config_dialog_error", new { success = false, message = Ui("config.dialogError", ex.Message) });
             }
         }));
     }
@@ -235,7 +246,7 @@ public partial class MainForm
             catch (Exception ex)
             {
                 Debug.WriteLine($"BrowseServerFolder failed: {ex}");
-                SendToWeb("ini_saved", new { success = false, message = Ui("config.dialogError", ex.Message) });
+                SendToWeb("config_dialog_error", new { success = false, message = Ui("config.dialogError", ex.Message) });
             }
         }));
     }
@@ -351,7 +362,7 @@ public partial class MainForm
             catch (Exception ex)
             {
                 Debug.WriteLine($"BrowseStartBat failed: {ex}");
-                SendToWeb("ini_saved", new { success = false, message = Ui("config.dialogError", ex.Message) });
+                SendToWeb("config_dialog_error", new { success = false, message = Ui("config.dialogError", ex.Message) });
             }
         }));
     }
@@ -382,7 +393,7 @@ public partial class MainForm
             catch (Exception ex)
             {
                 Debug.WriteLine($"BrowseZomboidDataFolder failed: {ex}");
-                SendToWeb("ini_saved", new { success = false, message = Ui("config.dialogError", ex.Message) });
+                SendToWeb("config_dialog_error", new { success = false, message = Ui("config.dialogError", ex.Message) });
             }
         }));
     }
@@ -575,6 +586,7 @@ public partial class MainForm
 
     private void HandleSaveIniFile(JsonElement data)
     {
+        string? requestId = ReadRequestId(data);
         try
         {
             string path = data.GetProperty("path").GetString()
@@ -591,11 +603,21 @@ public partial class MainForm
             if (!string.IsNullOrWhiteSpace(path))
                 _config.LastIniFilePath = path;
             RefreshHardwareStaticCache();
-            SendToWeb("ini_saved", new { success = true, message = Ui("config.iniSaved") });
+            SendToWeb("ini_saved", new
+            {
+                success = true,
+                message = Ui("config.iniSaved"),
+                requestId
+            });
         }
         catch (Exception ex)
         {
-            SendToWeb("ini_saved", new { success = false, message = Ui("config.error", ex.Message) });
+            SendToWeb("ini_saved", new
+            {
+                success = false,
+                message = Ui("config.error", ex.Message),
+                requestId
+            });
         }
     }
 

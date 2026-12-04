@@ -90,6 +90,12 @@ async function loadEntries(app) {
   await app.send(iniLoaded(enEntries));
 }
 
+async function isModified(app, key, containerId = "config-categories-container") {
+  return app.page
+    .locator(`#${containerId} .config-field:has([data-key="${key}"])`)
+    .evaluate((field) => field.classList.contains("modified"));
+}
+
 async function requestIniLoad(app, auto = true) {
   await app.page.evaluate(
     ({ path, autoLoad }) => window.requestIniLoad(path, autoLoad),
@@ -205,7 +211,11 @@ describe("config editor characterization", () => {
 
     await app.send({
       type: "ini_saved",
-      payload: { success: false, message: "denied" }
+      payload: {
+        success: false,
+        message: "denied",
+        requestId: saveRequest.data.requestId
+      }
     });
 
     assert.equal(await app.value('[data-key="MaxPlayers"]'), "99");
@@ -226,7 +236,11 @@ describe("config editor characterization", () => {
 
     await app.send({
       type: "ini_saved",
-      payload: { success: true, message: "Saved." }
+      payload: {
+        success: true,
+        message: "Saved.",
+        requestId: saveRequest.data.requestId
+      }
     });
 
     const requestId = await requestIniLoad(app, true);
@@ -322,15 +336,173 @@ describe("config editor characterization", () => {
     await loadEntries(app);
     await app.setValue('[data-key="MaxPlayers"]', "99");
     await app.click("#save-ini-btn");
+    const saveRequest = await app.lastSent();
     await app.setValue('[data-key="MaxPlayers"]', "100");
 
-    await app.send({ type: "ini_saved", payload: { success: true, message: "Saved." } });
+    await app.send({
+      type: "ini_saved",
+      payload: {
+        success: true,
+        message: "Saved.",
+        requestId: saveRequest.data.requestId
+      }
+    });
 
     assert.equal(await app.value('[data-key="MaxPlayers"]'), "100");
     const modified = await app.page
       .locator('.config-field:has([data-key="MaxPlayers"])')
       .evaluate((field) => field.classList.contains("modified"));
     assert.equal(modified, true);
+  });
+
+  test("a stale save success does not clear a newer pending save", async () => {
+    await loadEntries(app);
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await app.click("#save-ini-btn");
+    const first = await app.lastSent();
+    await app.click("#save-ini-btn");
+    const second = await app.lastSent();
+
+    assert.ok(first.data.requestId);
+    assert.ok(second.data.requestId);
+    assert.notEqual(first.data.requestId, second.data.requestId);
+
+    await app.send({
+      type: "ini_saved",
+      payload: {
+        success: true,
+        message: "Saved.",
+        requestId: first.data.requestId
+      }
+    });
+    assert.equal(await isModified(app, "MaxPlayers"), true);
+
+    await app.send({
+      type: "ini_saved",
+      payload: {
+        success: true,
+        message: "Saved.",
+        requestId: second.data.requestId
+      }
+    });
+    assert.equal(await isModified(app, "MaxPlayers"), false);
+  });
+
+  test("a save response without a request id is ignored", async () => {
+    await loadEntries(app);
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await app.click("#save-ini-btn");
+    const saveRequest = await app.lastSent();
+
+    await app.send({
+      type: "ini_saved",
+      payload: { success: true, message: "Saved." }
+    });
+    assert.equal(await isModified(app, "MaxPlayers"), true);
+
+    await app.send({
+      type: "ini_saved",
+      payload: {
+        success: true,
+        message: "Saved.",
+        requestId: saveRequest.data.requestId
+      }
+    });
+    assert.equal(await isModified(app, "MaxPlayers"), false);
+  });
+
+  test("a stale save failure does not drop a newer pending save", async () => {
+    await loadEntries(app);
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await app.click("#save-ini-btn");
+    const first = await app.lastSent();
+    await app.setValue('[data-key="MaxPlayers"]', "100");
+    await app.click("#save-ini-btn");
+    const second = await app.lastSent();
+
+    await app.send({
+      type: "ini_saved",
+      payload: {
+        success: false,
+        message: "denied",
+        requestId: first.data.requestId
+      }
+    });
+    assert.equal(await isModified(app, "MaxPlayers"), true);
+
+    await app.send({
+      type: "ini_saved",
+      payload: {
+        success: true,
+        message: "Saved.",
+        requestId: second.data.requestId
+      }
+    });
+    assert.equal(await isModified(app, "MaxPlayers"), false);
+  });
+
+  test("a config dialog error does not consume a pending save", async () => {
+    await loadEntries(app);
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await app.click("#save-ini-btn");
+    const saveRequest = await app.lastSent();
+
+    await app.send({
+      type: "config_dialog_error",
+      payload: { success: false, message: "Dialog error: busy" }
+    });
+    assert.match(await app.text("#toast"), /Dialog error/);
+    assert.equal(await isModified(app, "MaxPlayers"), true);
+
+    await app.send({
+      type: "ini_saved",
+      payload: {
+        success: true,
+        message: "Saved.",
+        requestId: saveRequest.data.requestId
+      }
+    });
+    assert.equal(await isModified(app, "MaxPlayers"), false);
+  });
+
+  test("sandbox saves carry request ids and ignore a stale response", async () => {
+    await app.send(sandboxLoaded(enEntries));
+    await app.page.selectOption("#config-editor-mode", "sandbox");
+    await app.setValue('#sandbox-categories-container [data-key="MaxPlayers"]', "99");
+    await app.click("#save-sandbox-btn");
+    const first = await app.lastSent();
+    assert.equal(first.action, "save_sandbox");
+    assert.ok(first.data.requestId);
+
+    await app.click("#save-sandbox-btn");
+    const second = await app.lastSent();
+    assert.notEqual(first.data.requestId, second.data.requestId);
+
+    await app.send({
+      type: "sandbox_saved",
+      payload: {
+        success: true,
+        message: "Saved.",
+        requestId: first.data.requestId
+      }
+    });
+    assert.equal(
+      await isModified(app, "MaxPlayers", "sandbox-categories-container"),
+      true
+    );
+
+    await app.send({
+      type: "sandbox_saved",
+      payload: {
+        success: true,
+        message: "Saved.",
+        requestId: second.data.requestId
+      }
+    });
+    assert.equal(
+      await isModified(app, "MaxPlayers", "sandbox-categories-container"),
+      false
+    );
   });
 
   test("changing the UI language requests a reload for the current INI", async () => {
