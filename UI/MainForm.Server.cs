@@ -722,59 +722,36 @@ public partial class MainForm
     {
         try
         {
-            string action = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("action", out JsonElement a) ? a.GetString() ?? "" : "";
-            string player = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("player", out JsonElement p) ? p.GetString()?.Trim() ?? "" : "";
-            string reason = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("reason", out JsonElement r) ? r.GetString()?.Trim() ?? "" : "";
-            string level = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("level", out JsonElement l) ? l.GetString()?.Trim() ?? "" : "";
-            string password = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("password", out JsonElement pw) ? pw.GetString()?.Trim() ?? "" : "";
-            string message = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("message", out JsonElement m) ? m.GetString()?.Trim() ?? "" : "";
-            string steamId = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("steamId", out JsonElement sid) ? sid.GetString()?.Trim() ?? "" : "";
-            string itemId = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("itemId", out JsonElement item) ? item.GetString()?.Trim() ?? "" : "";
-            string quantity = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("quantity", out JsonElement qty) ? qty.GetString()?.Trim() ?? "" : "";
-            string skill = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("skill", out JsonElement sk) ? sk.GetString()?.Trim() ?? "" : "";
-            string xpAmount = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("xpAmount", out JsonElement xp) ? xp.GetString()?.Trim() ?? "" : "";
-            string targetPlayer = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("targetPlayer", out JsonElement tp) ? tp.GetString()?.Trim() ?? "" : "";
-            string flag = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("flag", out JsonElement fl) ? fl.GetString()?.Trim() ?? "-true" : "-true";
-            if (flag is not ("-true" or "-false"))
-                flag = "-true";
-
-            int qtyNum = 1;
-            if (!string.IsNullOrWhiteSpace(quantity) && int.TryParse(quantity, out int parsedQty) && parsedQty > 0)
-                qtyNum = parsedQty;
-
-            string command = action.ToLowerInvariant() switch
+            string Field(string name)
             {
-                "kick" when !string.IsNullOrWhiteSpace(player) =>
-                    string.IsNullOrWhiteSpace(reason)
-                        ? $"kickuser \"{player}\""
-                        : $"kickuser \"{player}\" -r \"{reason}\"",
-                "ban" when !string.IsNullOrWhiteSpace(player) =>
-                    string.IsNullOrWhiteSpace(reason)
-                        ? $"banuser \"{player}\" true"
-                        : $"banuser \"{player}\" -r \"{reason}\" true",
-                "banid" when !string.IsNullOrWhiteSpace(steamId) => $"banid {steamId} true",
-                "unban" when !string.IsNullOrWhiteSpace(player) => $"unbanuser \"{player}\"",
-                "unbanid" when !string.IsNullOrWhiteSpace(steamId) => $"unbanid {steamId}",
-                "setaccess" when !string.IsNullOrWhiteSpace(player) && !string.IsNullOrWhiteSpace(level) =>
-                    $"setaccesslevel \"{player}\" {level}",
-                "godmode" when !string.IsNullOrWhiteSpace(player) =>
-                    $"godmodeplayer \"{player}\" {flag}",
-                "invisible" when !string.IsNullOrWhiteSpace(player) =>
-                    $"invisibleplayer \"{player}\" {flag}",
-                "teleport_to" when !string.IsNullOrWhiteSpace(player) && !string.IsNullOrWhiteSpace(targetPlayer) =>
-                    $"teleportplayer \"{player}\" \"{targetPlayer}\"",
-                "additem" when !string.IsNullOrWhiteSpace(player) && !string.IsNullOrWhiteSpace(itemId) =>
-                    $"additem \"{player}\" \"{itemId}\" {qtyNum}",
-                "addxp" when !string.IsNullOrWhiteSpace(player) && !string.IsNullOrWhiteSpace(skill) && !string.IsNullOrWhiteSpace(xpAmount) =>
-                    $"addxp \"{player}\" {skill} {xpAmount}",
-                "whitelist_add" when !string.IsNullOrWhiteSpace(player) && !string.IsNullOrWhiteSpace(password) =>
-                    $"adduser \"{SanitizeRconToken(player)}\" \"{SanitizeRconToken(password)}\"",
-                "whitelist_remove" when !string.IsNullOrWhiteSpace(player) =>
-                    $"removeuserfromwhitelist \"{SanitizeRconToken(player)}\"",
-                "servermsg" when !string.IsNullOrWhiteSpace(message) => $"servermsg \"{message}\"",
-                _ => string.Empty
+                if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty(name, out JsonElement value))
+                    return "";
+                return value.ValueKind switch
+                {
+                    JsonValueKind.String => value.GetString()?.Trim() ?? "",
+                    JsonValueKind.Number => value.GetRawText(),
+                    _ => ""
+                };
+            }
+
+            var request = new PlayerActionRequest
+            {
+                Action = Field("action"),
+                Player = Field("player"),
+                Reason = Field("reason"),
+                Level = Field("level"),
+                Password = Field("password"),
+                Message = Field("message"),
+                SteamId = Field("steamId"),
+                ItemId = Field("itemId"),
+                Quantity = Field("quantity"),
+                Skill = Field("skill"),
+                XpAmount = Field("xpAmount"),
+                TargetPlayer = Field("targetPlayer"),
+                Flag = Field("flag")
             };
 
+            string command = PlayerActionCommand.Build(request);
             if (string.IsNullOrWhiteSpace(command))
             {
                 SendToWeb("player_action_result", new { success = false, message = Ui("player.invalidAction") });
@@ -787,16 +764,18 @@ public partial class MainForm
             bool ok = !string.IsNullOrWhiteSpace(response)
                 && !response.StartsWith("RCON error", StringComparison.OrdinalIgnoreCase);
 
+            // Never echo a whitelist password into the console or the result banner.
+            string shownCommand = PlayerActionCommand.MaskSecrets(command);
             SendToWeb("player_action_result", new
             {
                 success = ok,
                 message = response,
-                command
+                command = shownCommand
             });
-            SendToWeb("server_console", new { line = $"> {command}" });
+            SendToWeb("server_console", new { line = $"> {shownCommand}" });
             SendToWeb("server_console", new { line = response });
 
-            if (action is "kick" or "ban" or "unban" or "setaccess" or "whitelist_add" or "whitelist_remove")
+            if (PlayerActionCommand.RefreshesPlayerData(request.Action))
             {
                 await HandleGetPlayerListAsync();
                 HandleGetWhitelist();
@@ -843,11 +822,6 @@ public partial class MainForm
                 openJoin = (bool?)null
             });
         }
-    }
-
-    private static string SanitizeRconToken(string value)
-    {
-        return (value ?? "").Replace("\"", "").Replace("\r", "").Replace("\n", "").Trim();
     }
 
     private async Task HandleTestRconConnectionAsync()

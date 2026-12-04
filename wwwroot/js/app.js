@@ -3001,6 +3001,9 @@
   }
 
   let cachedPlayers = [];
+  let playerListLoaded = false;
+  let cachedWhitelistUsers = [];
+  const ACCESS_LEVELS = ["admin", "moderator", "overseer", "gm", "observer", "none"];
 
   function escapeHtml(text) {
     return String(text ?? "")
@@ -3010,12 +3013,77 @@
       .replace(/"/g, "&quot;");
   }
 
+  function sameName(a, b) {
+    const left = String(a || "").trim().toLowerCase();
+    return left !== "" && left === String(b || "").trim().toLowerCase();
+  }
+
+  function findWhitelistUser(name) {
+    return cachedWhitelistUsers.find((u) => sameName(u.username, name)) || null;
+  }
+
+  /** Access level from the world DB, or null when the account is not known there. */
+  function currentAccessLevel(name) {
+    const user = findWhitelistUser(name);
+    if (!user) return null;
+    const level = String(user.accessLevel || "").trim().toLowerCase();
+    return level === "" || level === "user" || level === "player" ? "none" : level;
+  }
+
+  function accessBadgeHtml(level) {
+    if (!level || level === "none") return "";
+    return `<span class="access-badge is-elevated" title="${escapeHtml(`${tr("whitelist.access")}: ${level}`)}">${escapeHtml(level)}</span>`;
+  }
+
+  function accessLevelLabel(level) {
+    return level === "none" ? tr("players.levelNone") : level;
+  }
+
+  function lookupSteamId(name) {
+    return cachedPlayers.find((p) => sameName(p.name, name))?.steamId
+      || findWhitelistUser(name)?.steamId
+      || "";
+  }
+
+  function playerActionMenuHtml(p) {
+    const current = currentAccessLevel(p.name);
+    const accessOptions = ACCESS_LEVELS.map((level) => {
+      const isCurrent = current === level;
+      const label = isCurrent
+        ? `${accessLevelLabel(level)} (${tr("players.currentMark")})`
+        : accessLevelLabel(level);
+      return `<option value="access:${level}"${isCurrent ? " disabled" : ""}>${escapeHtml(label)}</option>`;
+    }).join("");
+    return `<select class="player-action-menu btn-sm" aria-label="${escapeHtml(tr("players.actionsMenu"))}">
+          <option value="">${tr("players.actionsMenu")}</option>
+          <optgroup label="${escapeHtml(tr("players.groupModeration"))}">
+            <option value="kick">${tr("players.kick")}</option>
+            <option value="ban">${tr("players.ban")}</option>
+            ${p.steamId ? `<option value="banid">${tr("players.banId")}</option>` : ""}
+          </optgroup>
+          <optgroup label="${escapeHtml(tr("players.level"))}">${accessOptions}</optgroup>
+          <optgroup label="${escapeHtml(tr("players.groupCheats"))}">
+            <option value="god_on">${tr("players.godOn")}</option>
+            <option value="god_off">${tr("players.godOff")}</option>
+            <option value="inv_on">${tr("players.invOn")}</option>
+            <option value="inv_off">${tr("players.invOff")}</option>
+          </optgroup>
+          <optgroup label="${escapeHtml(tr("players.menuMore"))}">
+            <option value="teleport_to">${tr("players.teleport")}…</option>
+            <option value="additem">${tr("players.addItem")}…</option>
+            <option value="addxp">${tr("players.addXp")}…</option>
+          </optgroup>
+        </select>`;
+  }
+
   function renderPlayerRows(containerId, players, selectable) {
     const container = document.getElementById(containerId);
     if (!container) {
       return;
     }
-    const filter = (document.getElementById("pm-search")?.value || "").trim().toLowerCase();
+    const filter = selectable
+      ? (document.getElementById("pm-search")?.value || "").trim().toLowerCase()
+      : "";
     const list = (players || []).filter((p) => {
       if (!filter) return true;
       const name = String(p.name || "").toLowerCase();
@@ -3029,32 +3097,22 @@
     container.innerHTML = "";
     list.forEach((p) => {
       const row = document.createElement("div");
-      row.className = "player-row";
-      const status = p.status || "online";
+      row.className = selectable ? "player-row" : "player-row is-static";
+      row.dataset.player = p.name || "";
+      const details = p.steamId ? `Steam: ${escapeHtml(p.steamId)}` : escapeHtml(p.raw || "");
       row.innerHTML = `
         <div class="player-row-main">
           <strong>${escapeHtml(p.name || "–")}</strong>
-          <div class="muted">${p.steamId ? `Steam: ${escapeHtml(p.steamId)}` : escapeHtml(p.raw || "")}</div>
-          <div class="muted">${tr("players.status")}: ${escapeHtml(status)}</div>
+          ${details ? `<div class="muted">${details}</div>` : ""}
         </div>
-        ${selectable ? `<select class="player-action-menu btn-sm" data-player="${escapeHtml(p.name || "")}" data-steamid="${escapeHtml(p.steamId || "")}">
-          <option value="">${tr("players.actionsMenu")}</option>
-          <option value="kick">${tr("players.kick")}</option>
-          <option value="ban">${tr("players.ban")}</option>
-          <option value="banid">${tr("players.banId")}</option>
-          <option value="setaccess">${tr("players.setAccess")}</option>
-          <option value="god_on">${tr("players.godOn")}</option>
-          <option value="god_off">${tr("players.godOff")}</option>
-          <option value="inv_on">${tr("players.invOn")}</option>
-          <option value="inv_off">${tr("players.invOff")}</option>
-          <option value="teleport_to">${tr("players.teleport")}</option>
-          <option value="additem">${tr("players.addItem")}</option>
-          <option value="addxp">${tr("players.addXp")}</option>
-        </select>` : ""}`;
+        <div class="player-row-side">
+          ${accessBadgeHtml(currentAccessLevel(p.name))}
+          ${selectable ? playerActionMenuHtml(p) : ""}
+        </div>`;
       if (selectable) {
-        row.querySelector(".player-row-main")?.addEventListener("click", () => {
-          const input = document.getElementById("pm-player");
-          if (input) input.value = p.name || "";
+        row.addEventListener("click", (ev) => {
+          if (ev.target.closest(".player-action-menu")) return;
+          selectPlayer(p.name || "", p.steamId || "");
         });
         row.querySelector(".player-action-menu")?.addEventListener("change", (ev) => {
           const select = ev.target;
@@ -3066,6 +3124,7 @@
       }
       container.appendChild(row);
     });
+    syncSelectedPlayer(false);
   }
 
   function renderWhitelist(payload) {
@@ -3095,25 +3154,69 @@
     }
     list.innerHTML = users.map((u) => {
       const bits = [];
-      if (u.accessLevel) bits.push(`${tr("whitelist.access")}: ${escapeHtml(u.accessLevel)}`);
       if (u.steamId) bits.push(`Steam: ${escapeHtml(u.steamId)}`);
       if (u.banned) bits.push(tr("whitelist.banned"));
       if (u.extra) bits.push(escapeHtml(u.extra));
-      return `<div class="player-row">
+      return `<div class="player-row" data-player="${escapeHtml(u.username || "")}" data-steamid="${escapeHtml(u.steamId || "")}">
         <div class="player-row-main">
           <strong>${escapeHtml(u.username || "")}</strong>
           <div class="muted">${bits.join(" · ") || "–"}</div>
         </div>
-        <button type="button" class="btn secondary btn-sm" data-wl-remove="${escapeHtml(u.username || "")}">${tr("whitelist.remove")}</button>
+        <div class="player-row-side">
+          ${accessBadgeHtml(currentAccessLevel(u.username))}
+          <button type="button" class="btn secondary btn-sm" data-wl-remove="${escapeHtml(u.username || "")}">${tr("whitelist.remove")}</button>
+        </div>
       </div>`;
     }).join("");
+    syncSelectedPlayer(false);
+  }
+
+  /** Puts a player into the Actions card and highlights them in both lists. */
+  function selectPlayer(name, steamId) {
+    const input = document.getElementById("pm-player");
+    // A reason typed for one player must not ride along with an action on the next one.
+    if (input && !sameName(input.value, name)) {
+      const reason = document.getElementById("pm-reason");
+      if (reason) reason.value = "";
+    }
+    if (input) input.value = name || "";
+    const steam = document.getElementById("pm-steamid");
+    if (steam) steam.value = steamId || lookupSteamId(name);
+    syncSelectedPlayer(true);
+  }
+
+  function syncSelectedPlayer(updateLevelSelect) {
+    const name = document.getElementById("pm-player")?.value?.trim() || "";
+    document.querySelectorAll("#players-list .player-row, #whitelist-list .player-row").forEach((row) => {
+      row.classList.toggle("is-selected", sameName(row.dataset.player, name));
+    });
+    const current = name ? currentAccessLevel(name) : null;
+    const label = document.getElementById("pm-current-level");
+    if (label) {
+      label.textContent = !name
+        ? ""
+        : current
+          ? tr("players.currentLevel").replaceAll("{level}", accessLevelLabel(current))
+          : tr("players.levelUnknown");
+    }
+    const levelSelect = document.getElementById("pm-level");
+    if (updateLevelSelect && levelSelect) {
+      levelSelect.value = current && ACCESS_LEVELS.includes(current) ? current : "";
+    }
+  }
+
+  function focusPlayerActionField(fieldId) {
+    const card = document.getElementById("pm-actions-card");
+    card?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const field = document.getElementById(fieldId);
+    field?.focus();
+    showToast(tr("players.completeBelow"), true);
   }
 
   function runPlayerMenuAction(action, player) {
     const name = player?.name || "";
     const steamId = player?.steamId || "";
-    const input = document.getElementById("pm-player");
-    if (input) input.value = name;
+    selectPlayer(name, steamId);
 
     const send = (act, extra = {}) => {
       sendToCSharp("player_action", {
@@ -3121,62 +3224,56 @@
         player: name,
         steamId,
         reason: document.getElementById("pm-reason")?.value?.trim() || "",
-        level: document.getElementById("pm-level")?.value || "",
-        targetPlayer: document.getElementById("pm-target")?.value?.trim() || "",
-        itemId: document.getElementById("pm-item")?.value?.trim() || "",
-        quantity: document.getElementById("pm-qty")?.value || "1",
-        skill: document.getElementById("pm-skill")?.value || "",
-        xpAmount: document.getElementById("pm-xp")?.value || "",
         ...extra
       });
     };
 
-    if (action === "kick") {
-      if (confirm(tr("players.confirmKick"))) send("kick");
+    if (action.startsWith("access:")) {
+      const level = action.slice("access:".length);
+      if (!ACCESS_LEVELS.includes(level)) return;
+      const levelSelect = document.getElementById("pm-level");
+      if (levelSelect) levelSelect.value = level;
+      send("setaccess", { level });
       return;
     }
-    if (action === "ban") {
-      if (confirm(tr("players.confirmBan"))) send("ban");
-      return;
-    }
-    if (action === "banid") {
-      if (!steamId) {
-        showToast(tr("players.noSteamId"), false);
+
+    switch (action) {
+      case "kick":
+        if (confirm(tr("players.confirmKick"))) send("kick");
         return;
-      }
-      if (confirm(tr("players.confirmBan"))) send("banid");
-      return;
-    }
-    if (action === "setaccess") {
-      send("setaccess");
-      return;
-    }
-    if (action === "god_on") {
-      send("godmode", { flag: "-true" });
-      return;
-    }
-    if (action === "god_off") {
-      send("godmode", { flag: "-false" });
-      return;
-    }
-    if (action === "inv_on") {
-      send("invisible", { flag: "-true" });
-      return;
-    }
-    if (action === "inv_off") {
-      send("invisible", { flag: "-false" });
-      return;
-    }
-    if (action === "teleport_to") {
-      send("teleport_to");
-      return;
-    }
-    if (action === "additem") {
-      send("additem");
-      return;
-    }
-    if (action === "addxp") {
-      send("addxp");
+      case "ban":
+        if (confirm(tr("players.confirmBan"))) send("ban");
+        return;
+      case "banid":
+        if (!steamId) {
+          showToast(tr("players.noSteamId"), false);
+          return;
+        }
+        if (confirm(tr("players.confirmBan"))) send("banid");
+        return;
+      case "god_on":
+        send("godmode", { flag: "-true" });
+        return;
+      case "god_off":
+        send("godmode", { flag: "-false" });
+        return;
+      case "inv_on":
+        send("invisible", { flag: "-true" });
+        return;
+      case "inv_off":
+        send("invisible", { flag: "-false" });
+        return;
+      case "teleport_to":
+        focusPlayerActionField("pm-target");
+        return;
+      case "additem":
+        focusPlayerActionField("pm-item");
+        return;
+      case "addxp":
+        focusPlayerActionField("pm-xp");
+        return;
+      default:
+        return;
     }
   }
 
@@ -3343,45 +3440,63 @@
       tile.addEventListener("click", () => tile.classList.toggle("selected"));
     });
 
+    const fieldValue = (id) => document.getElementById(id)?.value?.trim() || "";
+    const PLAYER_ACTIONS = new Set(["kick", "ban", "unban", "setaccess", "godmode", "invisible", "teleport_to", "additem", "addxp"]);
+    const STEAM_ID_ACTIONS = new Set(["banid", "unbanid"]);
+
     const sendAction = (action, extra = {}) => {
-      const player = document.getElementById("pm-player")?.value?.trim() || "";
-      const reason = document.getElementById("pm-reason")?.value?.trim() || "";
-      const level = document.getElementById("pm-level")?.value || "";
-      const password = document.getElementById("pm-password")?.value?.trim() || "";
-      const steamId = (cachedPlayers.find((p) => p.name === player)?.steamId) || "";
-      sendToCSharp("player_action", {
+      const payload = {
         action,
-        player,
-        reason,
-        level,
-        password,
-        steamId,
-        targetPlayer: document.getElementById("pm-target")?.value?.trim() || "",
-        itemId: document.getElementById("pm-item")?.value?.trim() || "",
+        player: fieldValue("pm-player"),
+        reason: fieldValue("pm-reason"),
+        level: document.getElementById("pm-level")?.value || "",
+        steamId: fieldValue("pm-steamid"),
+        targetPlayer: fieldValue("pm-target"),
+        itemId: fieldValue("pm-item"),
         quantity: document.getElementById("pm-qty")?.value || "1",
         skill: document.getElementById("pm-skill")?.value || "",
         xpAmount: document.getElementById("pm-xp")?.value || "",
         ...extra
-      });
+      };
+      if (PLAYER_ACTIONS.has(action) && !payload.player) {
+        showToast(tr("players.selectFirst"), false);
+        document.getElementById("pm-player")?.focus();
+        return false;
+      }
+      if (STEAM_ID_ACTIONS.has(action) && !payload.steamId) {
+        showToast(tr("players.noSteamId"), false);
+        document.getElementById("pm-steamid")?.focus();
+        return false;
+      }
+      if (action === "setaccess" && !payload.level) {
+        showToast(tr("players.chooseLevelFirst"), false);
+        document.getElementById("pm-level")?.focus();
+        return false;
+      }
+      sendToCSharp("player_action", payload);
+      return true;
     };
 
     document.getElementById("pm-search")?.addEventListener("input", () => {
       renderPlayerRows("players-list", cachedPlayers, true);
     });
 
-    document.getElementById("pm-kick")?.addEventListener("click", () => {
-      if (confirm(tr("players.confirmKick"))) {
-        sendAction("kick");
-      }
+    document.getElementById("pm-player")?.addEventListener("input", () => {
+      const steam = document.getElementById("pm-steamid");
+      if (steam) steam.value = lookupSteamId(fieldValue("pm-player"));
+      // Typing keeps the level the user picked; only a click on a player preselects their current level.
+      syncSelectedPlayer(false);
     });
-    document.getElementById("pm-ban")?.addEventListener("click", () => {
-      if (confirm(tr("players.confirmBan"))) {
-        sendAction("ban");
-      }
-    });
-    document.getElementById("pm-banid")?.addEventListener("click", () => {
-      if (confirm(tr("players.confirmBan"))) sendAction("banid");
-    });
+
+    // Ask for confirmation only when the action can actually be sent; otherwise sendAction explains what is missing.
+    const confirmThenSend = (action, questionKey, requiredFieldId) => {
+      if (fieldValue(requiredFieldId) && !confirm(tr(questionKey))) return;
+      sendAction(action);
+    };
+
+    document.getElementById("pm-kick")?.addEventListener("click", () => confirmThenSend("kick", "players.confirmKick", "pm-player"));
+    document.getElementById("pm-ban")?.addEventListener("click", () => confirmThenSend("ban", "players.confirmBan", "pm-player"));
+    document.getElementById("pm-banid")?.addEventListener("click", () => confirmThenSend("banid", "players.confirmBan", "pm-steamid"));
     document.getElementById("pm-unban")?.addEventListener("click", () => sendAction("unban"));
     document.getElementById("pm-unbanid")?.addEventListener("click", () => sendAction("unbanid"));
     document.getElementById("pm-access")?.addEventListener("click", () => sendAction("setaccess"));
@@ -3392,8 +3507,6 @@
     document.getElementById("pm-teleport")?.addEventListener("click", () => sendAction("teleport_to"));
     document.getElementById("pm-additem")?.addEventListener("click", () => sendAction("additem"));
     document.getElementById("pm-addxp")?.addEventListener("click", () => sendAction("addxp"));
-    document.getElementById("pm-wl-add")?.addEventListener("click", () => sendAction("whitelist_add"));
-    document.getElementById("pm-wl-remove")?.addEventListener("click", () => sendAction("whitelist_remove"));
     document.getElementById("wl-add-btn")?.addEventListener("click", () => {
       const player = document.getElementById("wl-username")?.value?.trim() || "";
       const password = document.getElementById("wl-password")?.value?.trim() || "";
@@ -3401,11 +3514,19 @@
         showToast(tr("whitelist.needNamePass"), false);
         return;
       }
+      if (password.includes('"')) {
+        showToast(tr("whitelist.passwordQuote"), false);
+        return;
+      }
       sendToCSharp("player_action", { action: "whitelist_add", player, password });
     });
     document.getElementById("whitelist-list")?.addEventListener("click", (ev) => {
       const btn = ev.target.closest("[data-wl-remove]");
-      if (!btn) return;
+      if (!btn) {
+        const row = ev.target.closest(".player-row[data-player]");
+        if (row) selectPlayer(row.dataset.player || "", row.dataset.steamid || "");
+        return;
+      }
       const name = btn.getAttribute("data-wl-remove") || "";
       if (!name) return;
       const ok = confirm((tr("whitelist.confirmRemove") || "").replaceAll("{name}", name));
@@ -4477,6 +4598,7 @@
   function handleCSharpPlayerList(message) {
     const players = message.payload?.players || [];
     cachedPlayers = players;
+    playerListLoaded = true;
     renderPlayerRows("players-list", players, true);
     renderPlayerRows("players-modal-list", players, false);
     const raw = document.getElementById("players-modal-raw");
@@ -4490,7 +4612,14 @@
   }
 
   function handleCSharpWhitelistData(message) {
-    renderWhitelist(message.payload || {});
+    const payload = message.payload || {};
+    cachedWhitelistUsers = payload.success === false ? [] : (payload.users || []);
+    renderWhitelist(payload);
+    // Access badges and the row menus on the online list come from the whitelist DB.
+    // Before the first player list arrives there is nothing to update, and rendering
+    // an empty list would flash "No players online".
+    if (playerListLoaded) renderPlayerRows("players-list", cachedPlayers, true);
+    syncSelectedPlayer(false);
     return;
   }
 
