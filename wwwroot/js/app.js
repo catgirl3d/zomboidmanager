@@ -51,7 +51,7 @@
     return window.I18N?.getLang?.() || "en";
   }
 
-  function requestIniLoad(path, auto = false) {
+  function requestIniLoad(path, auto = false, protectDirty = false) {
     if (!path) {
       if (!auto) {
         showToast(tr("config.noIni"), false);
@@ -60,18 +60,20 @@
     }
     const requestId = String(nextConfigLoadId++);
     hasAutoLoadedIni = true;
-    iniPendingLoad = { requestId, auto, language: currentUiLanguage() };
+    iniPendingLoad = { requestId, auto, protectDirty, language: currentUiLanguage() };
     sendToCSharp("load_ini_file", { path, requestId });
   }
 
-  function requestSandboxLoad(path = "", auto = false) {
+  function requestSandboxLoad(path = "", auto = false, protectDirty = false) {
     const requestId = String(nextConfigLoadId++);
-    sandboxPendingLoad = { requestId, auto, language: currentUiLanguage() };
+    sandboxPendingLoad = { requestId, auto, protectDirty, language: currentUiLanguage() };
     sendToCSharp("load_sandbox", path ? { path, requestId } : { requestId });
   }
 
-  window.requestIniLoad = (path = currentIniPath, auto = false) => requestIniLoad(path, auto);
-  window.requestSandboxLoad = (path = currentSandboxPath, auto = false) => requestSandboxLoad(path, auto);
+  window.requestIniLoad = (path = currentIniPath, auto = false, protectDirty = false) =>
+    requestIniLoad(path, auto, protectDirty);
+  window.requestSandboxLoad = (path = currentSandboxPath, auto = false, protectDirty = false) =>
+    requestSandboxLoad(path, auto, protectDirty);
 
   function reloadLocalizedConfigEntries() {
     const language = currentUiLanguage();
@@ -886,6 +888,22 @@
       : input.value;
   }
 
+  function isConfigDirty(containerId) {
+    return Boolean(
+      document
+        .getElementById(containerId)
+        ?.querySelector(".config-field.modified")
+    );
+  }
+
+  function canReloadConfig(containerId) {
+    if (!isConfigDirty(containerId)) {
+      return true;
+    }
+    showToast(tr("config.reloadBlockedDirty"), false);
+    return false;
+  }
+
   function clearSavedModifiedMarkers(containerId, savedValues) {
     if (!savedValues) {
       return;
@@ -987,7 +1005,10 @@
           showToast(tr("config.noIni"), false);
           return;
         }
-        requestIniLoad(currentIniPath, false);
+        if (!canReloadConfig("config-categories-container")) {
+          return;
+        }
+        requestIniLoad(currentIniPath, false, true);
       });
     }
 
@@ -1006,7 +1027,10 @@
 
     if (reloadSandboxBtn) {
       reloadSandboxBtn.addEventListener("click", () => {
-        requestSandboxLoad(currentSandboxPath, false);
+        if (!canReloadConfig("sandbox-categories-container")) {
+          return;
+        }
+        requestSandboxLoad(currentSandboxPath, false, true);
       });
     }
 
@@ -4104,8 +4128,11 @@
       return;
     }
 
-    const container = document.getElementById("sandbox-categories-container");
-    const dirty = Boolean(container?.querySelector(".config-field.modified"));
+    const dirty = isConfigDirty("sandbox-categories-container");
+    if (pending?.protectDirty && dirty) {
+      showToast(tr("config.reloadBlockedDirty"), false);
+      return;
+    }
     if (!loadPolicy.shouldApplyLoad({ requestId, pending, dirty })) {
       return;
     }
@@ -4200,7 +4227,11 @@
     }
 
     const container = document.getElementById("config-categories-container");
-    const dirty = Boolean(container?.querySelector(".config-field.modified"));
+    const dirty = isConfigDirty("config-categories-container");
+    if (pending?.protectDirty && dirty) {
+      showToast(tr("config.reloadBlockedDirty"), false);
+      return;
+    }
     if (!loadPolicy.shouldApplyLoad({ requestId, pending, dirty })) {
       return;
     }

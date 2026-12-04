@@ -253,6 +253,90 @@ describe("config editor characterization", () => {
     assert.match(label, /Maximale Spieleranzahl/);
   });
 
+  test("manual INI reload is blocked while there are unsaved changes", async () => {
+    await loadEntries(app);
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await app.clearSent();
+
+    await app.click("#reload-ini-btn");
+
+    assert.equal(
+      (await app.sent()).filter((message) => message.action === "load_ini_file").length,
+      0
+    );
+    assert.match(await app.text("#toast"), /unsaved changes/i);
+
+    await app.click("#save-ini-btn");
+    const saveRequest = await app.lastSent();
+    await app.send({
+      type: "ini_saved",
+      payload: {
+        success: true,
+        message: "Saved.",
+        requestId: saveRequest.data.requestId
+      }
+    });
+    await app.clearSent();
+    await app.click("#reload-ini-btn");
+
+    assert.equal(
+      (await app.sent()).filter((message) => message.action === "load_ini_file").length,
+      1
+    );
+  });
+
+  test("an INI reload response does not overwrite an edit made after the click", async () => {
+    await loadEntries(app);
+    await app.clearSent();
+    await app.click("#reload-ini-btn");
+    const reload = await app.lastSent();
+    assert.equal(reload.action, "load_ini_file");
+
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await app.send(iniLoaded(enEntries, "en", { requestId: reload.data.requestId }));
+
+    assert.equal(await app.value('[data-key="MaxPlayers"]'), "99");
+    assert.equal(await isModified(app, "MaxPlayers"), true);
+    assert.match(await app.text("#toast"), /unsaved changes/i);
+  });
+
+  test("a Sandbox reload response does not overwrite an edit made after the click", async () => {
+    await app.send(sandboxLoaded(enEntries));
+    await app.page.selectOption("#config-editor-mode", "sandbox");
+    await app.clearSent();
+    await app.click("#reload-sandbox-btn");
+    const reload = await app.lastSent();
+    assert.equal(reload.action, "load_sandbox");
+
+    await app.setValue('#sandbox-categories-container [data-key="MaxPlayers"]', "99");
+    await app.send(sandboxLoaded(enEntries, "en", { requestId: reload.data.requestId }));
+
+    assert.equal(
+      await app.value('#sandbox-categories-container [data-key="MaxPlayers"]'),
+      "99"
+    );
+    assert.equal(
+      await isModified(app, "MaxPlayers", "sandbox-categories-container"),
+      true
+    );
+    assert.match(await app.text("#toast"), /unsaved changes/i);
+  });
+
+  test("manual Sandbox reload is blocked while there are unsaved changes", async () => {
+    await app.send(sandboxLoaded(enEntries));
+    await app.page.selectOption("#config-editor-mode", "sandbox");
+    await app.setValue('#sandbox-categories-container [data-key="MaxPlayers"]', "99");
+    await app.clearSent();
+
+    await app.click("#reload-sandbox-btn");
+
+    assert.equal(
+      (await app.sent()).filter((message) => message.action === "load_sandbox").length,
+      0
+    );
+    assert.match(await app.text("#toast"), /unsaved changes/i);
+  });
+
   test("sandbox reload keeps the displayed path", async () => {
     await app.send(sandboxLoaded(enEntries));
 
