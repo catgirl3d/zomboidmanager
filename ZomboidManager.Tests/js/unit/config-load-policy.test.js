@@ -126,13 +126,29 @@ test("shouldClearSavedMarker clears only unchanged values", () => {
   assert.equal(policy.shouldClearSavedMarker(null, "false"), false);
 });
 
-test("collapseStateKey is stable across translated category names", () => {
-  assert.equal(
-    policy.collapseStateKey("config-categories-container", 2),
-    "config-categories-container:2"
-  );
-  assert.equal(
-    policy.collapseStateKey("config-categories-container", 2),
-    policy.collapseStateKey("config-categories-container", 2)
+test("categoryStateKey is stable across languages and entry order", () => {
+  // The same category rendered in English and German lists the same setting keys,
+  // possibly in a different order.
+  const en = policy.categoryStateKey("config-categories-container", ["PVP", "PVPMeleeDamageModifier"]);
+  const de = policy.categoryStateKey("config-categories-container", ["PVPMeleeDamageModifier", "PVP"]);
+  assert.equal(en, de);
+  assert.equal(en, "config-categories-container:PVP");
+});
+
+test("categoryStateKey does not reuse another category's state in a different file", () => {
+  // File A shows Players second; file B has no Combat category, so Players moves
+  // to another position. Position-based keys would mix them up.
+  const fileA = [["PublicName"], ["PVP"], ["MaxPlayers"]]
+    .map((keys) => policy.categoryStateKey("config-categories-container", keys));
+  const fileB = [["PublicName"], ["MaxPlayers"]]
+    .map((keys) => policy.categoryStateKey("config-categories-container", keys));
+  assert.equal(fileB[1], fileA[2]);
+  assert.notEqual(fileB[1], fileA[1]);
+});
+
+test("categoryStateKey keeps containers apart", () => {
+  assert.notEqual(
+    policy.categoryStateKey("config-categories-container", ["MaxPlayers"]),
+    policy.categoryStateKey("sandbox-categories-container", ["MaxPlayers"])
   );
 });

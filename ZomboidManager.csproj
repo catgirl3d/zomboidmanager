@@ -42,6 +42,11 @@
     <Optimize>true</Optimize>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <!-- JS test tooling is not part of the app; keep it out of the item graph. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);node_modules/**</DefaultItemExcludes>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- Test project lives alongside the app; keep it out of the app assembly. -->
     <Compile Remove="ZomboidManager.Tests/**/*.cs" />

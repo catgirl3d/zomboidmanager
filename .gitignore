@@ -101,9 +101,10 @@ selftest-*.txt
 ## Raw screenshot originals (not for GitHub)
 docs/screenshots/_raw/
 
-## Local test / scratch (personal machine paths, throwaway servers)
-test/
-tests/
+## Local test / scratch at the repo root (personal machine paths, throwaway servers)
+# Root-anchored so nested test folders are not silently ignored.
+/test/
+/tests/
 **/test2/
 fsdfsdf/
 

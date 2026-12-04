@@ -145,22 +145,15 @@ public partial class MainForm
                 if (Directory.Exists(initial))
                     dialog.InitialDirectory = initial;
 
+                // The web UI confirms discarding unsaved edits, then loads the
+                // file through load_sandbox with a request id.
                 if (dialog.ShowDialog(this) == DialogResult.OK)
-                {
-                    Dictionary<string, string> raw = SandboxManager.ReadSandbox(dialog.FileName);
-                    List<IniEntry> entries = SandboxManager.ParseToEntries(raw, _config.UiLanguage);
-                    SendToWeb("sandbox_loaded", new
-                    {
-                        success = true,
-                        path = dialog.FileName,
-                        entries,
-                        language = AppLocalizer.NormalizeLanguage(_config.UiLanguage)
-                    });
-                }
+                    SendToWeb("sandbox_file_selected", new { path = dialog.FileName });
             }
             catch (Exception ex)
             {
-                SendToWeb("sandbox_loaded", new { success = false, message = ex.Message });
+                Debug.WriteLine($"BrowseSandboxFile failed: {ex}");
+                SendToWeb("file_dialog_error", new { success = false, message = Ui("config.dialogError", ex.Message) });
             }
         }));
     }
@@ -197,7 +190,7 @@ public partial class MainForm
             catch (Exception ex)
             {
                 Debug.WriteLine($"BrowseIniFile failed: {ex}");
-                SendToWeb("config_dialog_error", new { success = false, message = Ui("config.dialogError", ex.Message) });
+                SendToWeb("file_dialog_error", new { success = false, message = Ui("config.dialogError", ex.Message) });
             }
         }));
     }
@@ -246,7 +239,7 @@ public partial class MainForm
             catch (Exception ex)
             {
                 Debug.WriteLine($"BrowseServerFolder failed: {ex}");
-                SendToWeb("config_dialog_error", new { success = false, message = Ui("config.dialogError", ex.Message) });
+                SendToWeb("file_dialog_error", new { success = false, message = Ui("config.dialogError", ex.Message) });
             }
         }));
     }
@@ -362,7 +355,7 @@ public partial class MainForm
             catch (Exception ex)
             {
                 Debug.WriteLine($"BrowseStartBat failed: {ex}");
-                SendToWeb("config_dialog_error", new { success = false, message = Ui("config.dialogError", ex.Message) });
+                SendToWeb("file_dialog_error", new { success = false, message = Ui("config.dialogError", ex.Message) });
             }
         }));
     }
@@ -393,7 +386,7 @@ public partial class MainForm
             catch (Exception ex)
             {
                 Debug.WriteLine($"BrowseZomboidDataFolder failed: {ex}");
-                SendToWeb("config_dialog_error", new { success = false, message = Ui("config.dialogError", ex.Message) });
+                SendToWeb("file_dialog_error", new { success = false, message = Ui("config.dialogError", ex.Message) });
             }
         }));
     }

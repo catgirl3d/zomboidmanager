@@ -95,14 +95,21 @@ public partial class MainForm
             };
         }
 
-        _config.Announce10MinBeforeRestart = GetBool("announce10MinBeforeRestart", _config.Announce10MinBeforeRestart);
-        _config.Announce5MinBeforeRestart = GetBool("announce5MinBeforeRestart", _config.Announce5MinBeforeRestart);
-        ConfigManager.Save(_config);
-        _scheduleManager.UpdateWarningSettings(
-            _config.Announce10MinBeforeRestart,
-            _config.Announce5MinBeforeRestart);
+        try
+        {
+            _config.Announce10MinBeforeRestart = GetBool("announce10MinBeforeRestart", _config.Announce10MinBeforeRestart);
+            _config.Announce5MinBeforeRestart = GetBool("announce5MinBeforeRestart", _config.Announce5MinBeforeRestart);
+            ConfigManager.Save(_config);
+            _scheduleManager.UpdateWarningSettings(
+                _config.Announce10MinBeforeRestart,
+                _config.Announce5MinBeforeRestart);
 
-        SendToWeb("restart_warnings_saved", new { success = true });
+            SendToWeb("restart_warnings_saved", new { success = true });
+        }
+        catch (Exception ex)
+        {
+            SendToWeb("restart_warnings_saved", new { success = false, message = ex.Message });
+        }
     }
 
     private bool IsRconConfigured() =>
