@@ -4,6 +4,12 @@ namespace ZomboidManager;
 
 public class AppConfig
 {
+    /// <summary>
+    /// Copies top-level settings for a trial save. Nested collections stay shared;
+    /// callers must not mutate them on the copy.
+    /// </summary>
+    public AppConfig CloneForSave() => (AppConfig)MemberwiseClone();
+
     public List<int> SelectedHours { get; set; } = new();
     public string ServerPath { get; set; } = string.Empty;
     public string SteamCmdPath { get; set; } = "C:\\steamcmd\\steamcmd.exe";
@@ -120,6 +126,9 @@ public static class ConfigManager
 
     private static readonly object Sync = new();
     private static AppConfig? _pendingConfig;
+    private static long _pendingSequence;
+    private static long _nextWriteSequence;
+    private static long _lastWrittenSequence;
     private static System.Threading.Timer? _debounceTimer;
 
     /// <summary>
@@ -200,6 +209,7 @@ public static class ConfigManager
         lock (Sync)
         {
             _pendingConfig = config;
+            _pendingSequence = ++_nextWriteSequence;
             _debounceTimer ??= new System.Threading.Timer(static _ =>
             {
                 try
@@ -223,13 +233,42 @@ public static class ConfigManager
     {
         ArgumentNullException.ThrowIfNull(config);
 
+        AppConfig? pending;
+        long pendingSequence;
+        long sequence;
         lock (Sync)
         {
+            pending = _pendingConfig;
+            pendingSequence = _pendingSequence;
             _pendingConfig = null;
+            _pendingSequence = 0;
+            sequence = ++_nextWriteSequence;
             _debounceTimer?.Change(Timeout.Infinite, Timeout.Infinite);
         }
 
-        WriteToDisk(config);
+        try
+        {
+            WriteToDisk(config, sequence);
+        }
+        catch
+        {
+            // Keep an earlier coalesced change from being lost when the explicit
+            // write fails (for example, a locked or read-only config file).
+            if (pending is not null)
+            {
+                lock (Sync)
+                {
+                    if (_pendingConfig is null)
+                    {
+                        _pendingConfig = pending;
+                        _pendingSequence = pendingSequence;
+                        _debounceTimer?.Change(DebounceMilliseconds, Timeout.Infinite);
+                    }
+                }
+            }
+
+            throw;
+        }
     }
 
     /// <summary>
@@ -239,15 +278,18 @@ public static class ConfigManager
     public static void FlushPending()
     {
         AppConfig? config;
+        long sequence;
         lock (Sync)
         {
             config = _pendingConfig;
+            sequence = _pendingSequence;
             _pendingConfig = null;
+            _pendingSequence = 0;
             _debounceTimer?.Change(Timeout.Infinite, Timeout.Infinite);
         }
 
         if (config is not null)
-            WriteToDisk(config);
+            WriteToDisk(config, sequence);
     }
 
     /// <summary>Disposes the debounced save timer after a final flush/save on shutdown.</summary>
@@ -262,13 +304,36 @@ public static class ConfigManager
         }
     }
 
-    private static void WriteToDisk(AppConfig config)
+    private static void WriteToDisk(AppConfig config, long sequence)
     {
         lock (Sync)
         {
+            if (sequence <= _lastWrittenSequence)
+                return;
+
             Directory.CreateDirectory(ConfigDirectory);
             string json = JsonSerializer.Serialize(config, JsonOptions);
-            File.WriteAllText(ConfigPath, json);
+            string tempPath = ConfigPath + ".tmp";
+            try
+            {
+                File.WriteAllText(tempPath, json);
+                File.Move(tempPath, ConfigPath, overwrite: true);
+                _lastWrittenSequence = sequence;
+            }
+            catch
+            {
+                try
+                {
+                    if (File.Exists(tempPath))
+                        File.Delete(tempPath);
+                }
+                catch
+                {
+                    // Ignore cleanup failures; the original file stays in place.
+                }
+
+                throw;
+            }
         }
     }
 
