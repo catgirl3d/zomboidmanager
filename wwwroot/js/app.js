@@ -685,7 +685,7 @@
   function markModified(el) {
     const field = el.closest(".config-field");
     if (field) {
-      field.classList.add("modified");
+      field.classList.toggle("modified", inputCurrentValue(el) !== (el.dataset.baseline ?? ""));
     }
   }
 
@@ -697,6 +697,7 @@
       input.dataset.key = entry.key;
       input.value = entry.value ?? "";
       input.placeholder = tr("config.modListPlaceholder");
+      input.dataset.baseline = inputCurrentValue(input);
       input.addEventListener("input", () => markModified(input));
       return input;
     }
@@ -709,6 +710,7 @@
       const lineCount = String(entry.value || "").split(/\r?\n/).length;
       input.rows = Math.min(24, Math.max(6, lineCount + 1));
       input.spellcheck = false;
+      input.dataset.baseline = inputCurrentValue(input);
       input.addEventListener("input", () => markModified(input));
       return input;
     }
@@ -734,6 +736,7 @@
       input.addEventListener("input", () => markModified(input));
     }
 
+    input.dataset.baseline = inputCurrentValue(input);
     return input;
   }
 
@@ -896,18 +899,16 @@
     );
   }
 
-  function canReloadConfig(containerId) {
-    if (!isConfigDirty(containerId)) {
-      return true;
-    }
-    showToast(tr("config.reloadBlockedDirty"), false);
-    return false;
-  }
-
   function clearSavedModifiedMarkers(containerId, savedValues) {
     if (!savedValues) {
       return;
     }
+    document.querySelectorAll(`#${containerId} [data-key]`).forEach((input) => {
+      const key = input.getAttribute("data-key");
+      if (Object.prototype.hasOwnProperty.call(savedValues, key)) {
+        input.dataset.baseline = String(savedValues[key] ?? "");
+      }
+    });
     document.querySelectorAll(`#${containerId} .config-field.modified`).forEach((field) => {
       const input = field.querySelector("[data-key]");
       if (!input) {
@@ -1005,10 +1006,11 @@
           showToast(tr("config.noIni"), false);
           return;
         }
-        if (!canReloadConfig("config-categories-container")) {
+        const dirty = isConfigDirty("config-categories-container");
+        if (dirty && !confirm(tr("config.reloadDiscardConfirm"))) {
           return;
         }
-        requestIniLoad(currentIniPath, false, true);
+        requestIniLoad(currentIniPath, false, !dirty);
       });
     }
 
@@ -1027,10 +1029,11 @@
 
     if (reloadSandboxBtn) {
       reloadSandboxBtn.addEventListener("click", () => {
-        if (!canReloadConfig("sandbox-categories-container")) {
+        const dirty = isConfigDirty("sandbox-categories-container");
+        if (dirty && !confirm(tr("config.reloadDiscardConfirm"))) {
           return;
         }
-        requestSandboxLoad(currentSandboxPath, false, true);
+        requestSandboxLoad(currentSandboxPath, false, !dirty);
       });
     }
 
@@ -4130,7 +4133,7 @@
 
     const dirty = isConfigDirty("sandbox-categories-container");
     if (pending?.protectDirty && dirty) {
-      showToast(tr("config.reloadBlockedDirty"), false);
+      showToast(tr("config.reloadDiscardedDirty"), false);
       return;
     }
     if (!loadPolicy.shouldApplyLoad({ requestId, pending, dirty })) {
@@ -4229,7 +4232,7 @@
     const container = document.getElementById("config-categories-container");
     const dirty = isConfigDirty("config-categories-container");
     if (pending?.protectDirty && dirty) {
-      showToast(tr("config.reloadBlockedDirty"), false);
+      showToast(tr("config.reloadDiscardedDirty"), false);
       return;
     }
     if (!loadPolicy.shouldApplyLoad({ requestId, pending, dirty })) {
