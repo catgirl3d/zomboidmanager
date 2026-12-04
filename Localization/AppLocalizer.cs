@@ -92,6 +92,8 @@ public static class AppLocalizer
             ["settings.zomboidAutoEnabled"] = "Zomboid data folder: automatic detection enabled.",
             ["settings.zomboidManualOverride"] =
                 "Manual data folder. Use auto to detect it from the server folder.",
+            ["settings.zomboidMatchesAuto"] =
+                "This folder matches the auto-detected data folder.",
             ["settings.zomboidSource.actualCachedir"] = "server command line",
             ["settings.zomboidSource.startBat"] = "start BAT",
             ["settings.zomboidSource.explicit"] = "manual selection",
@@ -373,6 +375,8 @@ public static class AppLocalizer
             ["settings.zomboidAutoEnabled"] = "Zomboid Daten-Ordner: automatische Erkennung aktiviert.",
             ["settings.zomboidManualOverride"] =
                 "Manueller Daten-Ordner. Auto erkennt ihn aus dem Server-Ordner.",
+            ["settings.zomboidMatchesAuto"] =
+                "Dieser Ordner entspricht dem automatisch erkannten Daten-Ordner.",
             ["settings.zomboidSource.actualCachedir"] = "Server-Kommandozeile",
             ["settings.zomboidSource.startBat"] = "Start-BAT",
             ["settings.zomboidSource.explicit"] = "manuelle Auswahl",

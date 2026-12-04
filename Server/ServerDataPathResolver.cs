@@ -41,6 +41,9 @@ public sealed record ServerDataPathResolution(
     public ServerDataPathSource SuggestedSource { get; init; }
 
     public ServerDataPathConflict Conflict { get; init; }
+
+    /// <summary>True when the manual path is the same folder as the auto-detected candidate.</summary>
+    public bool MatchesAuto { get; init; }
 }
 
 /// <summary>
@@ -358,6 +361,7 @@ public static class ServerDataPathResolver
 
         CandidateChoice autoChoice = ChooseCandidate(autoCandidates, directoryExists);
         PathCandidate? suggestion = conflict == ServerDataPathConflict.None ? null : autoChoice.Best;
+        bool matchesAuto = autoChoice.Best is { } auto && PathsEqual(explicitPath, auto.Path);
 
         var paths = new List<string> { explicitPath };
         paths.AddRange(DistinctPaths(autoCandidates));
@@ -371,7 +375,8 @@ public static class ServerDataPathResolver
             directoryExists,
             suggestion?.Path,
             suggestion?.Source ?? ServerDataPathSource.None,
-            conflict);
+            conflict,
+            matchesAuto);
     }
 
     private static ServerDataPathResolution BuildAutoResolution(
@@ -412,7 +417,8 @@ public static class ServerDataPathResolver
         Func<string, bool> directoryExists,
         string? suggestedDataPath = null,
         ServerDataPathSource suggestedSource = ServerDataPathSource.None,
-        ServerDataPathConflict conflict = ServerDataPathConflict.None)
+        ServerDataPathConflict conflict = ServerDataPathConflict.None,
+        bool matchesAuto = false)
     {
         string[] distinctCandidates = candidates
             .Where(candidate => !string.IsNullOrWhiteSpace(candidate))
@@ -425,7 +431,8 @@ public static class ServerDataPathResolver
             DataPathExists = !string.IsNullOrWhiteSpace(dataPath) && SafeDirectoryExists(dataPath, directoryExists),
             SuggestedDataPath = suggestedDataPath,
             SuggestedSource = suggestedSource,
-            Conflict = conflict
+            Conflict = conflict,
+            MatchesAuto = matchesAuto
         };
     }
 
@@ -504,6 +511,15 @@ public static class ServerDataPathResolver
 
         string path = value.Trim().Trim('"');
         return string.IsNullOrWhiteSpace(path) ? null : path;
+    }
+
+    private static bool PathsEqual(string left, string right)
+    {
+        string? normalizedLeft = NormalizeFullPath(left);
+        string? normalizedRight = NormalizeFullPath(right);
+        return normalizedLeft is not null
+               && normalizedRight is not null
+               && string.Equals(normalizedLeft, normalizedRight, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? NormalizeFullPath(string? value)

@@ -695,7 +695,10 @@
     saveBtn.addEventListener("click", () => {
       const serverPath = document.getElementById("settings-server-path")?.value?.trim() || "";
       const startBat = document.getElementById("settings-start-bat")?.value?.trim() || "";
-      const zomboidDataPath = document.getElementById("settings-zomboid-path")?.value?.trim() || "";
+      const zomboidInput = document.getElementById("settings-zomboid-path");
+      const zomboidDataPath = zomboidInput?.dataset.auto === "true"
+        ? ""
+        : (zomboidInput?.value?.trim() || "");
       const rconHost = document.getElementById("settings-rcon-host")?.value?.trim() || "";
       const rconPort = Number(document.getElementById("settings-rcon-port")?.value || 0);
       const rconPassword = document.getElementById("settings-rcon-password")?.value || "";
@@ -3679,6 +3682,18 @@
     }
   }
 
+  function setZomboidDataPathDisplay(rawPath, info) {
+    const input = document.getElementById("settings-zomboid-path");
+    if (!input) {
+      return;
+    }
+
+    const raw = String(rawPath || "").trim();
+    const isAuto = !raw && info?.isAuto !== false;
+    input.value = isAuto ? (info?.effectivePath || "") : (rawPath || "");
+    input.dataset.auto = isAuto ? "true" : "false";
+  }
+
   function applyZomboidPathInfo(info) {
     if (info) {
       lastZomboidPathInfo = info;
@@ -3744,7 +3759,7 @@
     applyManualModMappings(payload.manualModMappings || []);
 
     setInputValue("settings-server-path", payload.serverPath || "");
-    setInputValue("settings-zomboid-path", payload.zomboidDataPath || "");
+    setZomboidDataPathDisplay(payload.zomboidDataPath || "", payload.zomboidPathInfo);
     applyZomboidPathInfo(payload.zomboidPathInfo);
     setInputValue("settings-start-bat", payload.startBat || "");
     setInputValue("settings-steamcmd-path", payload.steamCmdPath || "");
@@ -3968,6 +3983,7 @@
     const pathInfo = message.payload?.zomboidPathInfo || null;
     setInputValue("settings-server-path", path);
     if (pathInfo && pendingZomboidDataPath === null) {
+      setZomboidDataPathDisplay(message.payload?.zomboidDataPath || "", pathInfo);
       applyZomboidPathInfo(pathInfo);
     }
     updateInfoBanners({
@@ -3992,6 +4008,7 @@
       setInputValue("settings-server-path", message.payload.serverPath);
     }
     if (pathInfo && pendingZomboidDataPath === null) {
+      setZomboidDataPathDisplay(message.payload?.zomboidDataPath || "", pathInfo);
       applyZomboidPathInfo(pathInfo);
     }
     updateInfoBanners({
@@ -4007,7 +4024,7 @@
   function handleCSharpZomboidFolderSelected(message) {
     const path = message.payload?.path || "";
     pendingZomboidDataPath = path || null;
-    setInputValue("settings-zomboid-path", path);
+    setZomboidDataPathDisplay(path, { isAuto: false });
     applyZomboidPathInfo({
       effectivePath: path,
       source: "",
@@ -4032,8 +4049,8 @@
     }
 
     const info = message.payload?.zomboidPathInfo || null;
-    if (typeof message.payload?.zomboidDataPath === "string") {
-      setInputValue("settings-zomboid-path", message.payload.zomboidDataPath);
+    if (typeof message.payload?.zomboidDataPath === "string" || info) {
+      setZomboidDataPathDisplay(message.payload?.zomboidDataPath || "", info);
     }
     if (info) {
       applyZomboidPathInfo(info);

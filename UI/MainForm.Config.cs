@@ -249,6 +249,7 @@ public partial class MainForm
                     path = selectedPath,
                     startBat = _config.StartBat,
                     notice,
+                    zomboidDataPath = _config.ZomboidDataPath ?? string.Empty,
                     zomboidPathInfo = BuildZomboidPathInfo()
                 });
             }
@@ -368,6 +369,7 @@ public partial class MainForm
                 {
                     startBat = _config.StartBat,
                     serverPath = _config.ServerPath,
+                    zomboidDataPath = _config.ZomboidDataPath ?? string.Empty,
                     zomboidPathInfo = BuildZomboidPathInfo()
                 });
             }
@@ -753,58 +755,21 @@ public partial class MainForm
 
     private object BuildZomboidPathInfo()
     {
-        ServerDataPathResolution resolution = ServerDataPathResolver.ResolveConfigured(_config);
-        string effectivePath = resolution.DataPath ?? string.Empty;
-        string source = ZomboidPathSourceLabel(resolution.Source);
-        string suggestedPath = resolution.SuggestedDataPath ?? string.Empty;
-        string suggestedSource = ZomboidPathSourceLabel(resolution.SuggestedSource);
-        string hint = string.Empty;
-        string warning = string.Empty;
-        bool hasManualOverride = !string.IsNullOrWhiteSpace(_config.ZomboidDataPath);
-        bool showUseAuto = hasManualOverride;
-
-        if (resolution.IsAuto)
-        {
-            hint = string.IsNullOrWhiteSpace(effectivePath)
-                ? Ui("settings.zomboidAutoNotFound")
-                : resolution.DataPathExists
-                    ? Ui("settings.zomboidAutoDetected", effectivePath, source)
-                    : Ui("settings.zomboidAutoPending", effectivePath, source);
-        }
-        else if (hasManualOverride && resolution.Conflict == ServerDataPathConflict.None)
-        {
-            hint = Ui("settings.zomboidManualOverride");
-        }
-
-        switch (resolution.Conflict)
-        {
-            case ServerDataPathConflict.ExplicitPathMissing:
-                warning = string.IsNullOrWhiteSpace(suggestedPath)
-                    ? Ui("settings.zomboidExplicitMissing", effectivePath)
-                    : Ui("settings.zomboidExplicitMissingSuggestion", effectivePath, suggestedPath, suggestedSource);
-                break;
-
-            case ServerDataPathConflict.ExplicitPathLooksLikeInstallFolder:
-                warning = string.IsNullOrWhiteSpace(suggestedPath)
-                    ? Ui("settings.zomboidInstallFolderNoSuggestion")
-                    : Ui("settings.zomboidInstallFolder", suggestedPath, suggestedSource);
-                break;
-
-            case ServerDataPathConflict.AmbiguousAuto:
-                warning = Ui("settings.zomboidAmbiguousAuto");
-                break;
-        }
+        ServerDataPathInfo info = ServerDataPathInfoBuilder.Build(
+            _config,
+            (key, args) => Ui(key, args),
+            ZomboidPathSourceLabel);
 
         return new
         {
-            effectivePath,
-            source,
-            isAuto = resolution.IsAuto,
-            hint,
-            warning,
-            suggestedPath,
-            suggestedSource,
-            showUseAuto
+            effectivePath = info.EffectivePath,
+            source = info.Source,
+            isAuto = info.IsAuto,
+            hint = info.Hint,
+            warning = info.Warning,
+            suggestedPath = info.SuggestedPath,
+            suggestedSource = info.SuggestedSource,
+            showUseAuto = info.ShowUseAuto
         };
     }
 

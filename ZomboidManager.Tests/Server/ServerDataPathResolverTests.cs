@@ -298,6 +298,24 @@ public class ServerDataPathResolverTests
         Assert.Equal(ServerDataPathSource.ExplicitDataPath, result.Source);
         Assert.Null(result.SuggestedDataPath);
         Assert.Equal(ServerDataPathConflict.None, result.Conflict);
+        Assert.False(result.MatchesAuto);
+    }
+
+    [Fact]
+    public void ResolveConfigured_FlagsManualPathThatMatchesAutoCandidate()
+    {
+        const string root = @"C:\games\zomboid\PZ-Server-Portable";
+        string dataPath = Path.Combine(root, "Zomboid");
+        AppConfig config = Config(root, dataPath);
+
+        ServerDataPathResolution result = ServerDataPathResolver.ResolveConfigured(
+            config,
+            Existing(dataPath, Path.Combine(dataPath, "Server")));
+
+        Assert.Equal(dataPath, result.DataPath);
+        Assert.Equal(ServerDataPathSource.ExplicitDataPath, result.Source);
+        Assert.True(result.MatchesAuto);
+        Assert.Equal(ServerDataPathConflict.None, result.Conflict);
     }
 
     [Fact]
@@ -337,6 +355,7 @@ public class ServerDataPathResolverTests
         Assert.Equal(ServerDataPathSource.ExplicitDataPath, result.Source);
         Assert.Equal(@"C:\games\zomboid\PZ-Server-Portable\Zomboid", result.SuggestedDataPath);
         Assert.Equal(ServerDataPathConflict.ExplicitPathMissing, result.Conflict);
+        Assert.False(result.MatchesAuto);
     }
 
     [Fact]
