@@ -31,14 +31,20 @@
     return String(savedValue ?? "") === String(currentValue);
   }
 
-  function collapseStateKey(containerId, index) {
-    return `${containerId}:${index}`;
+  // Category names are translated, and the category set differs between files,
+  // so a category is identified by its alphabetically first setting key.
+  function categoryStateKey(containerId, entryKeys) {
+    const anchor = (entryKeys || [])
+      .map((key) => String(key ?? ""))
+      .filter(Boolean)
+      .sort()[0] || "";
+    return `${containerId}:${anchor}`;
   }
 
   return {
     needsReload,
     shouldApplyLoad,
     shouldClearSavedMarker,
-    collapseStateKey
+    categoryStateKey
   };
 });

@@ -4,14 +4,16 @@
 
 ### Improved
 - **Consistent icons** — navigation, buttons, headings, and tool cards use crisp SVG icons instead of platform emoji, so the UI looks the same on every Windows build
+- **Restart warning feedback** — toggling the 10- and 5-minute restart warnings now confirms the save, or shows why it failed
 
 ### Fixed
 - **SteamCMD update lock** — Start, Stop, Restart, and mod-update restarts are blocked while a SteamCMD update is writing server files, with the affected buttons disabled; an update also refuses to start while a stop, restart, or mod-update restart is running
 - **Close during maintenance** — the manager cannot close while a SteamCMD update, stop, restart, or mod-update restart is in progress, so a pending restart cannot start the server after the window closes and SteamCMD does not keep writing files in the background
 - **Deferred mod restarts** — a mod update found while another server operation is running is no longer lost; the restart waits until the server is started or restarted, auto-restart waits while the server is offline or RCON is not configured, and identical failures are reported once. Cancelling the pending auto-restart skips the update it was scheduled for until a later update arrives
-- **Config save feedback** — two quick saves now track their own responses, so a late reply cannot clear newer unsaved edits; file-dialog errors no longer appear as a failed configuration save
+- **Config save feedback** — two quick saves now track their own responses, so a late reply cannot clear newer unsaved edits; file-dialog errors no longer appear as a failed configuration save, and SandboxVars Save waits until a pending load finishes, like the INI editor
 - **RCON hostnames** — the RCON host setting now accepts `localhost` and DNS names in addition to literal IP addresses, and host lookup respects the RCON timeout
-- **Config reload safety** — Reload for the server INI and SandboxVars asks before discarding unsaved edits, and a reload response no longer overwrites edits made while it was loading; a field edited back to its loaded value no longer counts as unsaved
+- **Config reload safety** — Reload, Load, and Browse for the server INI and SandboxVars ask before discarding unsaved edits, and loading a profile warns when the editor has unsaved edits; a load response no longer overwrites edits made while it was loading, and a field edited back to its loaded value no longer counts as unsaved. A SandboxVars Browse error is now reported as a dialog error and no longer cancels a load that is still running
+- **Collapsed config categories** — a collapsed category stays collapsed when another INI or SandboxVars file is loaded, instead of the state moving to whichever category takes its position
 - **Server start detection** — the manager follows the running server’s actual `-cachedir` and confirms readiness by RCON or the current launch’s log marker; a portable server is no longer stuck on “Server is starting”
 - **Process inspection resilience** — an access-denied or WMI process lookup no longer marks a running server offline, and a stale launcher no longer blocks a restart after Java has stopped
 - **Reconnect to a running server** — reopening the manager with RCON disabled reads the current server session log, so the server no longer stays “unverified” until the next restart

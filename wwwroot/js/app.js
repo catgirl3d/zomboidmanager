@@ -1,6 +1,7 @@
 (() => {
   const loadPolicy = window.ZMConfigLoadPolicy;
-  if (!loadPolicy) {
+  const loadPolicyMethods = ["needsReload", "shouldApplyLoad", "shouldClearSavedMarker", "categoryStateKey"];
+  if (!loadPolicy || loadPolicyMethods.some((name) => typeof loadPolicy[name] !== "function")) {
     throw new Error("config-load-policy.js must be loaded before app.js");
   }
 
@@ -70,10 +71,39 @@
     sendToCSharp("load_sandbox", path ? { path, requestId } : { requestId });
   }
 
-  window.requestIniLoad = (path = currentIniPath, auto = false, protectDirty = false) =>
-    requestIniLoad(path, auto, protectDirty);
-  window.requestSandboxLoad = (path = currentSandboxPath, auto = false, protectDirty = false) =>
-    requestSandboxLoad(path, auto, protectDirty);
+  function confirmDiscardConfigEdits(containerId) {
+    return !isConfigDirty(containerId) || confirm(tr("config.discardEditsConfirm"));
+  }
+
+  // User-initiated load (Reload, Load, Browse). Unsaved edits are discarded only
+  // after confirmation; a load from a clean form still protects edits typed
+  // while the response is in flight.
+  function requestManualIniLoad(path) {
+    if (!path) {
+      showToast(tr("config.noIni"), false);
+      return false;
+    }
+    const dirty = isConfigDirty("config-categories-container");
+    if (dirty && !confirm(tr("config.discardEditsConfirm"))) {
+      return false;
+    }
+    requestIniLoad(path, false, !dirty);
+    return true;
+  }
+
+  function requestManualSandboxLoad(path) {
+    const dirty = isConfigDirty("sandbox-categories-container");
+    if (dirty && !confirm(tr("config.discardEditsConfirm"))) {
+      return false;
+    }
+    requestSandboxLoad(path, false, !dirty);
+    return true;
+  }
+
+  window.requestIniLoad = (path = currentIniPath, auto = false) =>
+    auto ? requestIniLoad(path, true) : requestManualIniLoad(path);
+  window.requestSandboxLoad = (path = currentSandboxPath, auto = false) =>
+    auto ? requestSandboxLoad(path, true) : requestManualSandboxLoad(path);
 
   function reloadLocalizedConfigEntries() {
     const language = currentUiLanguage();
@@ -768,11 +798,15 @@
 
     const categories = Array.from(grouped.keys());
 
-    categories.forEach((categoryName, categoryIndex) => {
+    categories.forEach((categoryName) => {
       const section = document.createElement("div");
-      const stateKey = loadPolicy.collapseStateKey(containerId, categoryIndex);
+      const stateKey = loadPolicy.categoryStateKey(
+        containerId,
+        grouped.get(categoryName).map((entry) => entry.key)
+      );
       const isCollapsed = categoryOpenState[stateKey] === false;
       section.className = `config-category${isCollapsed ? " collapsed" : ""}`;
+      section.dataset.stateKey = stateKey;
       section.dataset.category = categoryName;
 
       const header = document.createElement("button");
@@ -1002,15 +1036,7 @@
 
     if (reloadBtn) {
       reloadBtn.addEventListener("click", () => {
-        if (!currentIniPath) {
-          showToast(tr("config.noIni"), false);
-          return;
-        }
-        const dirty = isConfigDirty("config-categories-container");
-        if (dirty && !confirm(tr("config.reloadDiscardConfirm"))) {
-          return;
-        }
-        requestIniLoad(currentIniPath, false, !dirty);
+        requestManualIniLoad(currentIniPath);
       });
     }
 
@@ -1020,6 +1046,12 @@
           showToast(tr("sandbox.noFile"), false);
           return;
         }
+
+        if (sandboxPendingLoad) {
+          showToast(tr("config.loadInProgress"), false);
+          return;
+        }
+
         const values = collectIniValues("sandbox-categories-container");
         const requestId = String(nextConfigSaveId++);
         sandboxSaveState.pending = { requestId, values };
@@ -1029,11 +1061,7 @@
 
     if (reloadSandboxBtn) {
       reloadSandboxBtn.addEventListener("click", () => {
-        const dirty = isConfigDirty("sandbox-categories-container");
-        if (dirty && !confirm(tr("config.reloadDiscardConfirm"))) {
-          return;
-        }
-        requestSandboxLoad(currentSandboxPath, false, !dirty);
+        requestManualSandboxLoad(currentSandboxPath);
       });
     }
 
@@ -1069,13 +1097,6 @@
     });
 
     setupConfigProfilesControls();
-  }
-
-  function fillProfileTemplate(key, vars) {
-    return Object.keys(vars).reduce(
-      (s, k) => s.replaceAll(`{${k}}`, String(vars[k])),
-      tr(key)
-    );
   }
 
   function renderConfigProfiles(payload) {
@@ -1132,7 +1153,12 @@
       if (!id) return;
 
       if (action === "load") {
-        if (!confirm(fillProfileTemplate("profiles.confirmLoad", { name }))) return;
+        let text = fillTemplate("profiles.confirmLoad", { name });
+        if (isConfigDirty("config-categories-container")
+            || isConfigDirty("sandbox-categories-container")) {
+          text += `\n\n${tr("profiles.unsavedEditsWarning")}`;
+        }
+        if (!confirm(text)) return;
         sendToCSharp("load_config_profile", { id });
         return;
       }
@@ -1150,7 +1176,7 @@
       }
 
       if (action === "delete") {
-        if (!confirm(fillProfileTemplate("profiles.confirmDelete", { name }))) return;
+        if (!confirm(fillTemplate("profiles.confirmDelete", { name }))) return;
         sendToCSharp("delete_config_profile", { id });
       }
     });
@@ -1165,7 +1191,7 @@
 
     showToast(payload?.message || tr("profiles.saved"), true);
     const name = payload?.profileName || payload?.profile?.name || "";
-    if (confirm(fillProfileTemplate("profiles.confirmRestart", { name }))) {
+    if (confirm(fillTemplate("profiles.confirmRestart", { name }))) {
       sendToCSharp("manual_restart");
     } else {
       showToast(tr("profiles.restartLater"), true, 4500);
@@ -1595,13 +1621,15 @@
   }
 
   function setCategoryCollapsed(containerId, collapsed) {
-    document.querySelectorAll(`#${containerId} .config-category`).forEach((section, index) => {
+    document.querySelectorAll(`#${containerId} .config-category`).forEach((section) => {
       section.classList.toggle("collapsed", collapsed);
       const chevron = section.querySelector(".chevron");
       if (chevron) {
         chevron.textContent = collapsed ? "▸" : "▾";
       }
-      categoryOpenState[loadPolicy.collapseStateKey(containerId, index)] = !collapsed;
+      if (section.dataset.stateKey) {
+        categoryOpenState[section.dataset.stateKey] = !collapsed;
+      }
     });
   }
 
@@ -2445,13 +2473,6 @@
       i = hit + needle.length;
     }
     return out;
-  }
-
-  function fillTemplate(key, vars) {
-    return Object.keys(vars).reduce(
-      (s, k) => s.replaceAll(`{${k}}`, String(vars[k])),
-      tr(key)
-    );
   }
 
   function renderLogTable(page) {
@@ -3745,6 +3766,14 @@
     return;
   }
 
+  function handleCSharpRestartWarningsSaved(message) {
+    const success = message.payload?.success !== false;
+    showToast(
+      message.payload?.message || tr(success ? "common.saved" : "common.saveFailed"),
+      success
+    );
+  }
+
   function handleCSharpManualModMappingsSaved(message) {
     const warnings = Array.isArray(message.payload?.warnings) ? message.payload.warnings : [];
     if (message.payload?.mappings) {
@@ -3817,7 +3846,7 @@
 
   function handleCSharpIniFileSelected(message) {
     const path = message.payload?.path || "";
-    if (!path) {
+    if (!path || !confirmDiscardConfigEdits("config-categories-container")) {
       return;
     }
     setInputValue("ini-file-path", path);
@@ -3831,6 +3860,13 @@
     }
     requestIniLoad(path, true);
     return;
+  }
+
+  function handleCSharpSandboxFileSelected(message) {
+    const path = message.payload?.path || "";
+    if (path) {
+      requestManualSandboxLoad(path);
+    }
   }
 
   function handleCSharpServerFolderSelected(message) {
@@ -4122,7 +4158,9 @@
       }
       pending = sandboxPendingLoad;
       sandboxPendingLoad = null;
-    } else {
+    } else if (payload.success) {
+      // Requestless pushes (profile apply) replace the editor on purpose; a
+      // requestless failure must not cancel a load that is still in flight.
       sandboxPendingLoad = null;
     }
 
@@ -4133,7 +4171,7 @@
 
     const dirty = isConfigDirty("sandbox-categories-container");
     if (pending?.protectDirty && dirty) {
-      showToast(tr("config.reloadDiscardedDirty"), false);
+      showToast(tr("config.loadDiscardedDirty"), false);
       return;
     }
     if (!loadPolicy.shouldApplyLoad({ requestId, pending, dirty })) {
@@ -4177,7 +4215,7 @@
     return;
   }
 
-  function handleCSharpConfigDialogError(message) {
+  function handleCSharpFileDialogError(message) {
     showToast(message.payload?.message || tr("config.error"), false);
     return;
   }
@@ -4220,7 +4258,9 @@
       }
       pending = iniPendingLoad;
       iniPendingLoad = null;
-    } else {
+    } else if (payload.success !== false) {
+      // Requestless pushes (profile apply) replace the editor on purpose; a
+      // requestless failure must not cancel a load that is still in flight.
       iniPendingLoad = null;
     }
 
@@ -4232,7 +4272,7 @@
     const container = document.getElementById("config-categories-container");
     const dirty = isConfigDirty("config-categories-container");
     if (pending?.protectDirty && dirty) {
-      showToast(tr("config.reloadDiscardedDirty"), false);
+      showToast(tr("config.loadDiscardedDirty"), false);
       return;
     }
     if (!loadPolicy.shouldApplyLoad({ requestId, pending, dirty })) {
@@ -4266,6 +4306,7 @@
     ["mod_update_restart_status", handleCSharpModUpdateRestartStatus],
     ["mod_update_check_result", handleCSharpModUpdateCheckResult],
     ["mod_update_auto_restart_saved", handleCSharpModUpdateAutoRestartSaved],
+    ["restart_warnings_saved", handleCSharpRestartWarningsSaved],
     ["manual_mod_mappings_saved", handleCSharpManualModMappingsSaved],
     ["scheduler_status", handleCSharpSchedulerStatus],
     ["rcon_response", handleCSharpRconResponse],
@@ -4273,6 +4314,7 @@
     ["update_result", handleCSharpUpdateResult],
     ["log", handleCSharpLog],
     ["ini_file_selected", handleCSharpIniFileSelected],
+    ["sandbox_file_selected", handleCSharpSandboxFileSelected],
     ["server_folder_selected", handleCSharpServerFolderSelected],
     ["start_bat_selected", handleCSharpStartBatSelected],
     ["zomboid_folder_selected", handleCSharpZomboidFolderSelected],
@@ -4309,7 +4351,7 @@
     ["discord_test_result", handleCSharpDiscordTestResult],
     ["sandbox_loaded", handleCSharpSandboxLoaded],
     ["sandbox_saved", handleCSharpSandboxSaved],
-    ["config_dialog_error", handleCSharpConfigDialogError],
+    ["file_dialog_error", handleCSharpFileDialogError],
     ["config_profiles", handleCSharpConfigProfiles],
     ["config_profile_saved", handleCSharpConfigProfileSaved],
     ["config_profile_renamed", handleCSharpConfigProfileRenamed],

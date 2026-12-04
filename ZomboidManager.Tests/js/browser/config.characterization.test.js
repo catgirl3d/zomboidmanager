@@ -90,6 +90,28 @@ async function loadEntries(app) {
   await app.send(iniLoaded(enEntries));
 }
 
+async function countSent(app, action) {
+  return (await app.sent()).filter((message) => message.action === action).length;
+}
+
+async function setConfirm(app, answer) {
+  await app.page.evaluate((value) => {
+    window.confirm = () => value;
+  }, answer);
+}
+
+// Replaces window.confirm with a spy and returns a reader for the messages it saw.
+async function spyConfirm(app, answer) {
+  await app.page.evaluate((value) => {
+    window.__confirmMessages = [];
+    window.confirm = (message) => {
+      window.__confirmMessages.push(String(message));
+      return value;
+    };
+  }, answer);
+  return () => app.page.evaluate(() => window.__confirmMessages);
+}
+
 async function isModified(app, key, containerId = "config-categories-container") {
   return app.page
     .locator(`#${containerId} .config-field:has([data-key="${key}"])`)
@@ -585,14 +607,14 @@ describe("config editor characterization", () => {
     assert.equal(await isModified(app, "MaxPlayers"), false);
   });
 
-  test("a config dialog error does not consume a pending save", async () => {
+  test("a file dialog error does not consume a pending save", async () => {
     await loadEntries(app);
     await app.setValue('[data-key="MaxPlayers"]', "99");
     await app.click("#save-ini-btn");
     const saveRequest = await app.lastSent();
 
     await app.send({
-      type: "config_dialog_error",
+      type: "file_dialog_error",
       payload: { success: false, message: "Dialog error: busy" }
     });
     assert.match(await app.text("#toast"), /Dialog error/);
@@ -665,5 +687,240 @@ describe("config editor characterization", () => {
       .locator('#config-categories-container .config-field:has([data-key="MaxPlayers"]) label')
       .textContent();
     assert.match(label, /Maximale Spieleranzahl/);
+  });
+
+  test("Load configuration asks before discarding unsaved changes", async () => {
+    await loadEntries(app);
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await app.clearSent();
+
+    await setConfirm(app, false);
+    await app.click("#load-ini-btn");
+    assert.equal(await countSent(app, "load_ini_file"), 0);
+    assert.equal(await app.value('[data-key="MaxPlayers"]'), "99");
+
+    await setConfirm(app, true);
+    await app.click("#load-ini-btn");
+    const request = await app.lastSent();
+    assert.equal(request.action, "load_ini_file");
+    assert.equal(request.data.path, INI_PATH);
+
+    await app.send(iniLoaded(enEntries, "en", { requestId: request.data.requestId }));
+    assert.equal(await app.value('[data-key="MaxPlayers"]'), "32");
+    assert.equal(await isModified(app, "MaxPlayers"), false);
+  });
+
+  test("Load configuration from a clean form protects edits made while it loads", async () => {
+    await loadEntries(app);
+    const confirmCalls = await spyConfirm(app, true);
+    await app.clearSent();
+
+    await app.click("#load-ini-btn");
+    const request = await app.lastSent();
+    assert.equal(request.action, "load_ini_file");
+    assert.deepEqual(await confirmCalls(), []);
+
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await app.send(iniLoaded(enEntries, "en", { requestId: request.data.requestId }));
+    assert.equal(await app.value('[data-key="MaxPlayers"]'), "99");
+    assert.match(await app.text("#toast"), /edited while it loaded/i);
+  });
+
+  test("Sandbox Load asks before discarding unsaved changes", async () => {
+    await app.send(sandboxLoaded(enEntries));
+    await app.page.selectOption("#config-editor-mode", "sandbox");
+    await app.setValue('#sandbox-categories-container [data-key="MaxPlayers"]', "99");
+    await app.clearSent();
+
+    await setConfirm(app, false);
+    await app.click("#load-sandbox-btn");
+    assert.equal(await countSent(app, "load_sandbox"), 0);
+
+    await setConfirm(app, true);
+    await app.click("#load-sandbox-btn");
+    const request = await app.lastSent();
+    assert.equal(request.action, "load_sandbox");
+    assert.equal(request.data.path, SANDBOX_PATH);
+
+    await app.send(sandboxLoaded(enEntries, "en", { requestId: request.data.requestId }));
+    assert.equal(
+      await app.value('#sandbox-categories-container [data-key="MaxPlayers"]'),
+      "32"
+    );
+  });
+
+  test("Browse INI asks before replacing unsaved edits", async () => {
+    await loadEntries(app);
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await app.clearSent();
+
+    await setConfirm(app, false);
+    await app.send({ type: "ini_file_selected", payload: { path: B_PATH } });
+    assert.equal(await countSent(app, "load_ini_file"), 0);
+    assert.equal(await app.value('[data-key="MaxPlayers"]'), "99");
+    assert.equal(await app.value("#ini-file-path"), INI_PATH);
+    assert.equal(await app.text("#config-file-label"), "servertest.ini");
+
+    await setConfirm(app, true);
+    await app.send({ type: "ini_file_selected", payload: { path: B_PATH } });
+    const request = await app.lastSent();
+    assert.equal(request.action, "load_ini_file");
+    assert.equal(request.data.path, B_PATH);
+  });
+
+  test("Browse Sandbox loads the chosen file through a tracked request", async () => {
+    const otherSandbox = "C:\\Zomboid\\Server\\other_SandboxVars.lua";
+    await app.send(sandboxLoaded(enEntries));
+    await app.page.selectOption("#config-editor-mode", "sandbox");
+    await app.setValue('#sandbox-categories-container [data-key="MaxPlayers"]', "99");
+    await app.clearSent();
+
+    await setConfirm(app, false);
+    await app.send({ type: "sandbox_file_selected", payload: { path: otherSandbox } });
+    assert.equal(await countSent(app, "load_sandbox"), 0);
+    assert.equal(await app.text("#sandbox-file-label"), SANDBOX_PATH);
+
+    await setConfirm(app, true);
+    await app.send({ type: "sandbox_file_selected", payload: { path: otherSandbox } });
+    const request = await app.lastSent();
+    assert.equal(request.action, "load_sandbox");
+    assert.equal(request.data.path, otherSandbox);
+    assert.ok(request.data.requestId);
+
+    await app.send(sandboxLoaded(enEntries, "en", {
+      path: otherSandbox,
+      requestId: request.data.requestId
+    }));
+    assert.equal(await app.text("#sandbox-file-label"), otherSandbox);
+    assert.equal(
+      await app.value('#sandbox-categories-container [data-key="MaxPlayers"]'),
+      "32"
+    );
+  });
+
+  test("Sandbox Save is blocked while a Sandbox load is pending", async () => {
+    await app.send(sandboxLoaded(enEntries));
+    await app.page.selectOption("#config-editor-mode", "sandbox");
+    await app.click("#reload-sandbox-btn");
+    const reload = await app.lastSent();
+    assert.equal(reload.action, "load_sandbox");
+    await app.clearSent();
+
+    await app.click("#save-sandbox-btn");
+    assert.equal(await countSent(app, "save_sandbox"), 0);
+    assert.match(await app.text("#toast"), /Waiting for the configuration to load/);
+
+    await app.send(sandboxLoaded(enEntries, "en", { requestId: reload.data.requestId }));
+    await app.click("#save-sandbox-btn");
+    assert.equal(await countSent(app, "save_sandbox"), 1);
+  });
+
+  test("a requestless INI load failure keeps the pending reload", async () => {
+    await loadEntries(app);
+    await app.click("#reload-ini-btn");
+    const reload = await app.lastSent();
+
+    await app.send({ type: "ini_loaded", payload: { success: false, message: "boom" } });
+    const changed = enEntries.map((entry) =>
+      entry.Key === "MaxPlayers" ? { ...entry, Value: "16" } : entry
+    );
+    await app.send(iniLoaded(changed, "en", { requestId: reload.data.requestId }));
+    assert.equal(await app.value('[data-key="MaxPlayers"]'), "16");
+  });
+
+  test("a requestless Sandbox load failure keeps the pending reload", async () => {
+    await app.send(sandboxLoaded(enEntries));
+    await app.page.selectOption("#config-editor-mode", "sandbox");
+    await app.click("#reload-sandbox-btn");
+    const reload = await app.lastSent();
+
+    await app.send({ type: "sandbox_loaded", payload: { success: false, message: "boom" } });
+    const changed = enEntries.map((entry) =>
+      entry.Key === "MaxPlayers" ? { ...entry, Value: "16" } : entry
+    );
+    await app.send(sandboxLoaded(changed, "en", { requestId: reload.data.requestId }));
+    assert.equal(
+      await app.value('#sandbox-categories-container [data-key="MaxPlayers"]'),
+      "16"
+    );
+  });
+
+  test("loading a profile warns when the editor has unsaved edits", async () => {
+    await loadEntries(app);
+    await app.send({
+      type: "config_profiles",
+      payload: { success: true, profiles: [{ id: "p1", name: "Weekend" }] }
+    });
+    const confirmCalls = await spyConfirm(app, false);
+    const clickLoad = () => app.page.evaluate(() =>
+      document.querySelector('[data-profile-action="load"]').click()
+    );
+
+    await clickLoad();
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await clickLoad();
+
+    const messages = await confirmCalls();
+    assert.equal(messages.length, 2);
+    assert.match(messages[0], /Weekend/);
+    assert.doesNotMatch(messages[0], /Unsaved changes/);
+    assert.match(messages[1], /Unsaved changes in the config editor will be lost/);
+    assert.equal(await countSent(app, "load_config_profile"), 0);
+  });
+
+  test("restart warning changes report the save result", async () => {
+    await app.send({ type: "restart_warnings_saved", payload: { success: true } });
+    assert.equal(await app.text("#toast"), "Saved.");
+
+    await app.send({
+      type: "restart_warnings_saved",
+      payload: { success: false, message: "Access denied" }
+    });
+    assert.equal(await app.text("#toast"), "Access denied");
+  });
+
+  test("a stale success followed by a failed save keeps the edit marked", async () => {
+    // Conservative by design: the file already holds the first save's values, but
+    // the latest save failed, so the field stays marked as unsaved.
+    await loadEntries(app);
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await app.click("#save-ini-btn");
+    const first = await app.lastSent();
+    await app.click("#save-ini-btn");
+    const second = await app.lastSent();
+    assert.deepEqual(first.data.values, second.data.values);
+
+    await app.send({
+      type: "ini_saved",
+      payload: { success: true, message: "Saved.", requestId: first.data.requestId }
+    });
+    await app.send({
+      type: "ini_saved",
+      payload: { success: false, message: "denied", requestId: second.data.requestId }
+    });
+    assert.equal(await isModified(app, "MaxPlayers"), true);
+    assert.equal(await app.value('[data-key="MaxPlayers"]'), "99");
+  });
+
+  test("collapsed categories stay with their category when another file loads", async () => {
+    await loadEntries(app);
+    await app.page
+      .locator("#config-categories-container .config-category-header", { hasText: "Players" })
+      .click();
+
+    // File B has no General category, so every category moves up one position.
+    await app.send(iniLoaded(enEntries.filter((entry) => entry.Key !== "PublicName"), "en", {
+      path: B_PATH
+    }));
+
+    const collapsed = await app.page
+      .locator("#config-categories-container .config-category")
+      .evaluateAll((sections) =>
+        sections.map((section) => [section.dataset.category, section.classList.contains("collapsed")])
+      );
+    assert.deepEqual(collapsed, [
+      ["Players", true],
+      ["Combat & PvP", false]
+    ]);
   });
 });
