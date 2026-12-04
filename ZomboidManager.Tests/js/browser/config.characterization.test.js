@@ -253,6 +253,150 @@ describe("config editor characterization", () => {
     assert.match(label, /Maximale Spieleranzahl/);
   });
 
+  test("manual INI reload asks before discarding unsaved changes", async () => {
+    await loadEntries(app);
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await app.clearSent();
+
+    await app.page.evaluate(() => { window.confirm = () => false; });
+    await app.click("#reload-ini-btn");
+
+    assert.equal(
+      (await app.sent()).filter((message) => message.action === "load_ini_file").length,
+      0
+    );
+    assert.equal(await app.value('[data-key="MaxPlayers"]'), "99");
+
+    await app.page.evaluate(() => { window.confirm = () => true; });
+    await app.click("#reload-ini-btn");
+
+    const loadRequests = (await app.sent()).filter((message) => message.action === "load_ini_file");
+    assert.equal(loadRequests.length, 1);
+    const reload = loadRequests[0];
+    await app.send(iniLoaded(enEntries, "en", { requestId: reload.data.requestId }));
+
+    assert.equal(await app.value('[data-key="MaxPlayers"]'), "32");
+    assert.equal(await isModified(app, "MaxPlayers"), false);
+  });
+
+  test("an INI reload response does not overwrite an edit made after the click", async () => {
+    await loadEntries(app);
+    await app.clearSent();
+    await app.click("#reload-ini-btn");
+    const reload = await app.lastSent();
+    assert.equal(reload.action, "load_ini_file");
+
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await app.send(iniLoaded(enEntries, "en", { requestId: reload.data.requestId }));
+
+    assert.equal(await app.value('[data-key="MaxPlayers"]'), "99");
+    assert.equal(await isModified(app, "MaxPlayers"), true);
+    assert.match(await app.text("#toast"), /edited while it loaded/i);
+  });
+
+  test("a Sandbox reload response does not overwrite an edit made after the click", async () => {
+    await app.send(sandboxLoaded(enEntries));
+    await app.page.selectOption("#config-editor-mode", "sandbox");
+    await app.clearSent();
+    await app.click("#reload-sandbox-btn");
+    const reload = await app.lastSent();
+    assert.equal(reload.action, "load_sandbox");
+
+    await app.setValue('#sandbox-categories-container [data-key="MaxPlayers"]', "99");
+    await app.send(sandboxLoaded(enEntries, "en", { requestId: reload.data.requestId }));
+
+    assert.equal(
+      await app.value('#sandbox-categories-container [data-key="MaxPlayers"]'),
+      "99"
+    );
+    assert.equal(
+      await isModified(app, "MaxPlayers", "sandbox-categories-container"),
+      true
+    );
+    assert.match(await app.text("#toast"), /edited while it loaded/i);
+  });
+
+  test("manual Sandbox reload asks before discarding unsaved changes", async () => {
+    await app.send(sandboxLoaded(enEntries));
+    await app.page.selectOption("#config-editor-mode", "sandbox");
+    await app.setValue('#sandbox-categories-container [data-key="MaxPlayers"]', "99");
+    await app.clearSent();
+
+    await app.page.evaluate(() => { window.confirm = () => false; });
+    await app.click("#reload-sandbox-btn");
+
+    assert.equal(
+      (await app.sent()).filter((message) => message.action === "load_sandbox").length,
+      0
+    );
+    assert.equal(
+      await app.value('#sandbox-categories-container [data-key="MaxPlayers"]'),
+      "99"
+    );
+
+    await app.page.evaluate(() => { window.confirm = () => true; });
+    await app.click("#reload-sandbox-btn");
+
+    const loadRequests = (await app.sent()).filter((message) => message.action === "load_sandbox");
+    assert.equal(loadRequests.length, 1);
+    const reload = loadRequests[0];
+    await app.send(sandboxLoaded(enEntries, "en", { requestId: reload.data.requestId }));
+
+    assert.equal(
+      await app.value('#sandbox-categories-container [data-key="MaxPlayers"]'),
+      "32"
+    );
+    assert.equal(
+      await isModified(app, "MaxPlayers", "sandbox-categories-container"),
+      false
+    );
+  });
+
+  test("editing a field back to its loaded value clears the modified marker", async () => {
+    await loadEntries(app);
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    assert.equal(await isModified(app, "MaxPlayers"), true);
+    await app.setValue('[data-key="MaxPlayers"]', "32");
+    assert.equal(await isModified(app, "MaxPlayers"), false);
+
+    await app.page.evaluate(() => {
+      window.__confirmCalls = 0;
+      window.confirm = () => {
+        window.__confirmCalls++;
+        return true;
+      };
+    });
+    await app.clearSent();
+    await app.click("#reload-ini-btn");
+
+    assert.equal(await app.page.evaluate(() => window.__confirmCalls), 0);
+    assert.equal(
+      (await app.sent()).filter((message) => message.action === "load_ini_file").length,
+      1
+    );
+  });
+
+  test("after a save, editing back to the old value counts as a change", async () => {
+    await loadEntries(app);
+    await app.setValue('[data-key="MaxPlayers"]', "99");
+    await app.click("#save-ini-btn");
+    const saveRequest = await app.lastSent();
+    assert.equal(saveRequest.action, "save_ini_file");
+
+    await app.send({
+      type: "ini_saved",
+      payload: {
+        success: true,
+        message: "Saved.",
+        requestId: saveRequest.data.requestId
+      }
+    });
+    assert.equal(await isModified(app, "MaxPlayers"), false);
+
+    await app.setValue('[data-key="MaxPlayers"]', "32");
+    assert.equal(await isModified(app, "MaxPlayers"), true);
+  });
+
   test("sandbox reload keeps the displayed path", async () => {
     await app.send(sandboxLoaded(enEntries));
 
