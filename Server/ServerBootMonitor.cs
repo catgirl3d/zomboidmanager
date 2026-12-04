@@ -559,7 +559,11 @@ public sealed class ServerBootMonitor : IDisposable
         var roots = new List<string>();
         if (!string.IsNullOrWhiteSpace(resolution.DataPath))
             roots.Add(resolution.DataPath);
+
+        // Candidates are validated server data roots, not arbitrary guesses. Keeping them as
+        // fallback roots prevents a stale explicit/BAT path from hiding the real session log.
         roots.AddRange(resolution.Candidates);
+
         if (!string.IsNullOrWhiteSpace(options.ServerPath))
             roots.Add(options.ServerPath);
         return roots

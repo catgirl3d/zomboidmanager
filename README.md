@@ -106,7 +106,7 @@ Designed for localhost / LAN use. Many tools (players, whitelist, broadcasts, re
 
 1. Download **`ZomboidManager.exe`** from [Releases](https://github.com/Vuscoo/zomboidmanager/releases)
 2. Run the EXE (no installer)
-3. Open **Settings** → set Server folder, Zomboid data folder, and RCON details. The startup `.bat` is auto-detected from the server folder when possible (or pick it with Browse)
+3. Open **Settings** → set Server folder and RCON details. The startup `.bat` and Zomboid data folder are auto-detected from the server folder when possible (or pick them with Browse); leave the data folder empty for Auto mode
 4. Use **Server**, **Statistics**, **Restarts**, **Config**, **RCON**, and **Tools**
 
 Settings are stored under `%LocalAppData%\ZomboidManager\` so updates do not wipe your configuration.

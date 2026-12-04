@@ -122,6 +122,50 @@ public class ServerBootMonitorTests
     }
 
     [Fact]
+    public async Task ExternalReattach_FindsMarkerInValidatedCandidateWhenExplicitIsMissing()
+    {
+        string root = Path.Combine(
+            Path.GetTempPath(),
+            "zomboidmanager-tests",
+            Guid.NewGuid().ToString("N"));
+        string dataRoot = Path.Combine(root, "Zomboid");
+        string logs = Path.Combine(dataRoot, "Logs");
+        Directory.CreateDirectory(Path.Combine(dataRoot, "Server"));
+        Directory.CreateDirectory(logs);
+
+        DateTime now = DateTime.UtcNow;
+        var options = new ServerBootOptions(
+            ServerPath: root,
+            StartBatPath: string.Empty,
+            ZomboidDataPath: Path.Combine(root, "MissingData"),
+            ZomboidUserPath: string.Empty,
+            LastIniFilePath: string.Empty,
+            RconHost: "127.0.0.1",
+            RconPort: 27015,
+            RconPassword: "");
+        var process = new PzServerProcessInfo(778, now.AddSeconds(-2), null);
+        var monitor = new ServerBootMonitor(
+            options,
+            () => now,
+            _ => PzServerProcessLookupResult.FromProcess(process),
+            (_, _) => Task.FromResult(RconProbeOutcome.Disabled));
+
+        File.WriteAllText(
+            Path.Combine(logs, "2026-12-02_16-52_DebugLog-server.txt"),
+            "*** SERVER STARTED ****\n");
+
+        await monitor.EvaluateAsync();
+
+        Assert.Equal(ServerBootState.Online, monitor.Snapshot.State);
+        Assert.Equal("log", monitor.Snapshot.ReadinessSource);
+        string dataPrefix = dataRoot.TrimEnd(Path.DirectorySeparatorChar)
+                            + Path.DirectorySeparatorChar;
+        Assert.Contains(
+            monitor.Snapshot.CheckedPaths,
+            path => path.StartsWith(dataPrefix, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task ManagedLaunch_FindsMarkerInNewSessionLog()
     {
         var harness = new Harness();
