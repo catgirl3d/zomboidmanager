@@ -43,7 +43,7 @@ The workflow:
 
 - verifies that `Version`, `FileVersion` and `InformationalVersion` agree
 - extracts the `## vX.Y.Z` changelog section
-- runs the C# test suite
+- runs the C# and JavaScript test suites (Node.js 22+ with the runner's Edge/Chrome)
 - publishes the self-contained `win-x64` single-file EXE
 - creates tag `vX.Y.Z` and a GitHub release with `ZomboidManager.exe`
 - marks the release as latest
