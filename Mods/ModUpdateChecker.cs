@@ -28,6 +28,7 @@ public static class ModUpdateChecker
     };
 
     private static readonly SemaphoreSlim CheckGate = new(1, 1);
+    private static readonly object StateLock = new();
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -46,6 +47,31 @@ public static class ModUpdateChecker
         Action<string>? log = null,
         Func<string, string?, string>? formatLabel = null)
     {
+        ModUpdateCheckResult result = await CheckForUpdatedModsResultAsync(
+            workshopIds,
+            log,
+            formatLabel,
+            commitState: true).ConfigureAwait(false);
+        return result.UpdatedNames;
+    }
+
+    /// <summary>
+    /// Like <see cref="CheckForUpdatedModsAsync"/>, but the caller decides when to
+    /// persist the new Workshop timestamps. Use this when a deferred auto-restart must
+    /// see the same update again on the next check.
+    /// </summary>
+    public static Task<ModUpdateCheckResult> CheckForUpdatedModsWithoutCommitAsync(
+        IEnumerable<string> workshopIds,
+        Action<string>? log = null,
+        Func<string, string?, string>? formatLabel = null) =>
+        CheckForUpdatedModsResultAsync(workshopIds, log, formatLabel, commitState: false);
+
+    private static async Task<ModUpdateCheckResult> CheckForUpdatedModsResultAsync(
+        IEnumerable<string> workshopIds,
+        Action<string>? log,
+        Func<string, string?, string>? formatLabel,
+        bool commitState)
+    {
         List<string> ids = workshopIds
             .Select(id => (id ?? string.Empty).Trim())
             .Where(id => !string.IsNullOrWhiteSpace(id) && id.All(char.IsDigit))
@@ -53,12 +79,13 @@ public static class ModUpdateChecker
             .ToList();
 
         if (ids.Count == 0)
-            return Array.Empty<string>();
+            return ModUpdateCheckResult.Empty;
 
         await CheckGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            return await CheckForUpdatedModsCoreAsync(ids, log, formatLabel).ConfigureAwait(false);
+            return await CheckForUpdatedModsCoreAsync(ids, log, formatLabel, commitState)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -66,10 +93,11 @@ public static class ModUpdateChecker
         }
     }
 
-    private static async Task<IReadOnlyList<string>> CheckForUpdatedModsCoreAsync(
+    private static async Task<ModUpdateCheckResult> CheckForUpdatedModsCoreAsync(
         List<string> ids,
         Action<string>? log,
-        Func<string, string?, string>? formatLabel)
+        Func<string, string?, string>? formatLabel,
+        bool commitState)
     {
         Dictionary<string, long> previous = LoadState();
         List<WorkshopFileDetails> details;
@@ -80,16 +108,17 @@ public static class ModUpdateChecker
         catch (Exception ex)
         {
             log?.Invoke("Mod update check skipped (Steam API): " + ex.Message);
-            return Array.Empty<string>();
+            return ModUpdateCheckResult.Empty;
         }
 
         if (details.Count == 0)
         {
             log?.Invoke("Mod update check skipped: Steam returned no file details.");
-            return Array.Empty<string>();
+            return ModUpdateCheckResult.Empty;
         }
 
         var updatedNames = new List<string>();
+        var updatedIds = new List<string>();
         var nextState = new Dictionary<string, long>(previous, StringComparer.Ordinal);
 
         foreach (WorkshopFileDetails detail in details)
@@ -105,6 +134,7 @@ public static class ModUpdateChecker
                 if (string.IsNullOrWhiteSpace(label))
                     label = steamTitle;
                 updatedNames.Add(label);
+                updatedIds.Add(id);
             }
 
             nextState[id] = detail.TimeUpdated;
@@ -114,16 +144,11 @@ public static class ModUpdateChecker
         foreach (string stale in nextState.Keys.Except(ids, StringComparer.Ordinal).ToList())
             nextState.Remove(stale);
 
-        try
-        {
-            SaveState(nextState);
-        }
-        catch (Exception ex)
-        {
-            log?.Invoke("Mod update state save failed: " + ex.Message);
-        }
+        var result = new ModUpdateCheckResult(updatedNames, updatedIds, ids, nextState);
+        if (commitState)
+            result.Commit(log);
 
-        return updatedNames;
+        return result;
     }
 
     public static async Task RunSelfTestAsync()
@@ -229,6 +254,12 @@ public static class ModUpdateChecker
 
     private static Dictionary<string, long> LoadState()
     {
+        lock (StateLock)
+            return LoadStateNoLock();
+    }
+
+    private static Dictionary<string, long> LoadStateNoLock()
+    {
         try
         {
             if (!File.Exists(StatePath))
@@ -248,9 +279,76 @@ public static class ModUpdateChecker
 
     private static void SaveState(Dictionary<string, long> state)
     {
+        lock (StateLock)
+            SaveStateNoLock(state);
+    }
+
+    private static void SaveStateNoLock(Dictionary<string, long> state)
+    {
         Directory.CreateDirectory(StateDirectory);
         string json = JsonSerializer.Serialize(state, JsonOptions);
         File.WriteAllText(StatePath, json);
+    }
+
+    public sealed class ModUpdateCheckResult
+    {
+        private readonly IReadOnlyList<string> _updatedIds;
+        private readonly IReadOnlyList<string> _configuredIds;
+        private readonly Dictionary<string, long>? _nextState;
+
+        internal ModUpdateCheckResult(
+            IReadOnlyList<string> updatedNames,
+            IReadOnlyList<string> updatedIds,
+            IReadOnlyList<string> configuredIds,
+            Dictionary<string, long>? nextState)
+        {
+            UpdatedNames = updatedNames;
+            _updatedIds = updatedIds.ToArray();
+            _configuredIds = configuredIds.ToArray();
+            _nextState = nextState;
+        }
+
+        public IReadOnlyList<string> UpdatedNames { get; }
+
+        public bool HasState => _nextState is not null;
+
+        internal static ModUpdateCheckResult Empty { get; } =
+            new(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), null);
+
+        public bool HasPendingUpdates()
+        {
+            if (_nextState is null || _updatedIds.Count == 0)
+                return false;
+
+            lock (StateLock)
+            {
+                Dictionary<string, long> current = LoadStateNoLock();
+                return ModUpdateStateMerge.HasPending(current, _nextState, _updatedIds);
+            }
+        }
+
+        public void Commit(Action<string>? log = null)
+        {
+            if (_nextState is null)
+                return;
+
+            try
+            {
+                lock (StateLock)
+                {
+                    Dictionary<string, long> current = LoadStateNoLock();
+                    Dictionary<string, long> merged = ModUpdateStateMerge.Merge(
+                        _configuredIds,
+                        current,
+                        _nextState);
+                    SaveStateNoLock(merged);
+                }
+            }
+            catch (Exception ex)
+            {
+                log?.Invoke("Mod update state save failed: " + ex.Message);
+            }
+        }
     }
 
     private sealed class SteamApiRoot

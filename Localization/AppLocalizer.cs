@@ -172,7 +172,12 @@ public static class AppLocalizer
             ["mods.noUpdates"] = "No mod updates detected.",
             ["mods.updated"] = "Mods updated: {0}",
             ["mods.checkFailed"] = "Mod update check failed: {0}",
-            ["mods.restartInProgress"] = "Mod updates found but a restart is already in progress — Discord notify only.",
+            ["mods.restartDeferredMaintenance"] =
+                "Mod updates found ({0}). The restart is pending until the server is started or restarted.",
+            ["mods.restartDeferredOffline"] =
+                "Mod updates found ({0}). The server is offline; the restart will wait until the server is started.",
+            ["mods.restartDeferredRcon"] =
+                "Mod updates found ({0}). RCON is not configured; auto-restart will wait until RCON is set up.",
             ["mods.manualCheck"] = "Manual Workshop mod update check…",
             ["mods.scheduledCheck"] = "Scheduled Workshop mod update check…",
             ["mods.workshopUpdatesDetected"] = "Workshop updates detected: {0}",
@@ -423,8 +428,12 @@ public static class AppLocalizer
             ["mods.noUpdates"] = "Keine Mod-Updates gefunden.",
             ["mods.updated"] = "Mods aktualisiert: {0}",
             ["mods.checkFailed"] = "Mod-Update-Prüfung fehlgeschlagen: {0}",
-            ["mods.restartInProgress"] =
-                "Mod-Updates gefunden, aber Restart läuft bereits — nur Discord-Benachrichtigung.",
+            ["mods.restartDeferredMaintenance"] =
+                "Mod-Updates gefunden ({0}). Der Neustart bleibt ausstehend, bis der Server gestartet oder neu gestartet wird.",
+            ["mods.restartDeferredOffline"] =
+                "Mod-Updates gefunden ({0}). Der Server ist offline; der Neustart wartet, bis der Server gestartet wird.",
+            ["mods.restartDeferredRcon"] =
+                "Mod-Updates gefunden ({0}). RCON ist nicht konfiguriert; der Auto-Neustart wartet, bis RCON eingerichtet ist.",
             ["mods.manualCheck"] = "Manuelle Workshop-Mod-Update-Prüfung…",
             ["mods.scheduledCheck"] = "Geplante Workshop-Mod-Update-Prüfung…",
             ["mods.workshopUpdatesDetected"] = "Workshop-Updates erkannt: {0}",

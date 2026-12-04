@@ -121,18 +121,48 @@ public partial class MainForm
 
         _modUpdateRestartFlow.Completed += (success, message, mods) =>
         {
+            ModUpdateChecker.ModUpdateCheckResult? activeCheck = _activeModFlowDeferredCheck;
+            if (ReferenceEquals(_activeModFlowDeferredCheck, activeCheck))
+                _activeModFlowDeferredCheck = null;
+
             try
             {
                 void Finish()
                 {
                     PushModUpdateRestartStatus();
-                    if (!success && !string.Equals(message, "Cancelled.", StringComparison.Ordinal))
+
+                    if (!success && string.Equals(message, "Cancelled.", StringComparison.Ordinal))
                     {
-                        SendToWeb("log", Ui("mods.autoRestartFailed", message));
-                        _ = NotifyDiscordAsync(
-                            Ui("mods.autoRestartFailedDiscord", message)
-                            + (mods.Count > 0 ? "\nMods: " + string.Join(", ", mods) : ""));
+                        if (activeCheck is not null)
+                        {
+                            activeCheck.Commit(msg => SendToWeb("log", msg));
+                            if (ReferenceEquals(_deferredModUpdateCheck, activeCheck))
+                                _deferredModUpdateCheck = null;
+                        }
+                        _modUpdateFailureNotifier.Reset();
+                        return;
                     }
+
+                    if (!success)
+                    {
+                        if (activeCheck is not null
+                            && ReferenceEquals(_deferredModUpdateCheck, activeCheck))
+                        {
+                            _deferredModUpdateRequiresNewLaunch = true;
+                        }
+
+                        string signature = message + "\n" + string.Join(", ", mods);
+                        if (_modUpdateFailureNotifier.ShouldNotify(signature))
+                        {
+                            SendToWeb("log", Ui("mods.autoRestartFailed", message));
+                            _ = NotifyDiscordAsync(
+                                Ui("mods.autoRestartFailedDiscord", message)
+                                + (mods.Count > 0 ? "\nMods: " + string.Join(", ", mods) : ""));
+                        }
+                        return;
+                    }
+
+                    _modUpdateFailureNotifier.Reset();
                 }
 
                 if (InvokeRequired)
@@ -396,12 +426,15 @@ public partial class MainForm
                 ? Ui("mods.manualCheck")
                 : Ui("mods.scheduledCheck"));
 
-            IReadOnlyList<string> updated = await ModUpdateChecker.CheckForUpdatedModsAsync(
-                ids,
-                msg => SendToWeb("log", msg),
-                FormatUpdatedModLabel);
+            ModUpdateChecker.ModUpdateCheckResult check =
+                await ModUpdateChecker.CheckForUpdatedModsWithoutCommitAsync(
+                    ids,
+                    msg => SendToWeb("log", msg),
+                    FormatUpdatedModLabel);
 
-            if (updated.Count == 0)
+            IReadOnlyList<string> updated = check.UpdatedNames;
+            string joined = string.Join(", ", updated);
+            if (check.HasState && updated.Count > 0 && !check.HasPendingUpdates())
             {
                 SendToWeb("mod_update_check_result", new
                 {
@@ -414,7 +447,99 @@ public partial class MainForm
                 return;
             }
 
-            string joined = string.Join(", ", updated);
+            bool auto = _config.ModUpdateAutoRestart?.Enabled == true;
+            if (auto
+                && updated.Count > 0
+                && _deferredModUpdateCheck is not null
+                && _serverBootMonitor.Snapshot.State == ServerBootState.Starting)
+            {
+                string deferred = Ui("mods.restartDeferredMaintenance", joined);
+                SendToWeb("log", deferred);
+                if (fromManual)
+                {
+                    SendToWeb("mod_update_check_result", new
+                    {
+                        success = true,
+                        fromManual,
+                        updated = true,
+                        mods = updated.ToList(),
+                        message = deferred
+                    });
+                }
+                return;
+            }
+
+            bool deferForMaintenance = ModUpdateCommitPolicy.ShouldDefer(
+                hasUpdates: updated.Count > 0,
+                autoRestartEnabled: auto,
+                maintenanceActive: IsServerMaintenanceActive);
+
+            if (deferForMaintenance)
+            {
+                string deferred = Ui("mods.restartDeferredMaintenance", joined);
+                StoreDeferredModUpdateCheck(
+                    check,
+                    requiresNewLaunchOverride: _modUpdateRestartFlow.IsActive ? true : null);
+                SendToWeb("log", deferred);
+                if (fromManual)
+                {
+                    SendToWeb("mod_update_check_result", new
+                    {
+                        success = true,
+                        fromManual,
+                        updated = true,
+                        mods = updated.ToList(),
+                        message = deferred
+                    });
+                }
+                return;
+            }
+
+            if (updated.Count == 0)
+            {
+                if (check.HasState)
+                {
+                    check.Commit(msg => SendToWeb("log", msg));
+                    _deferredModUpdateCheck = null;
+                }
+                SendToWeb("mod_update_check_result", new
+                {
+                    success = true,
+                    fromManual,
+                    updated = false,
+                    mods = Array.Empty<string>(),
+                    message = Ui("mods.noUpdates")
+                });
+                return;
+            }
+
+            ServerBootSnapshot boot = _serverBootMonitor.Snapshot;
+            if (auto && !ModUpdateCommitPolicy.CanStartAutoRestart(boot.State, IsRconConfigured()))
+            {
+                bool offline = boot.State == ServerBootState.Offline;
+                bool firstNotice = _deferredModUpdateCheck is null;
+                StoreDeferredModUpdateCheck(
+                    check,
+                    requiresNewLaunchOverride: true);
+                string message = Ui(
+                    offline ? "mods.restartDeferredOffline" : "mods.restartDeferredRcon",
+                    joined);
+                if (firstNotice)
+                    SendToWeb("log", message);
+                if (fromManual)
+                {
+                    SendToWeb("mod_update_check_result", new
+                    {
+                        success = true,
+                        fromManual,
+                        updated = true,
+                        mods = updated.ToList(),
+                        message
+                    });
+                }
+                return;
+            }
+
             SendToWeb("mod_update_check_result", new
             {
                 success = true,
@@ -425,25 +550,22 @@ public partial class MainForm
             });
             SendToWeb("log", Ui("mods.workshopUpdatesDetected", joined));
 
-            bool auto = _config.ModUpdateAutoRestart?.Enabled == true;
             if (auto)
             {
-                if (IsServerMaintenanceActive)
-                {
-                    SendToWeb("log", ResolveMaintenanceBlockMessage("mods.restartInProgress"));
-                    await NotifyDiscordEventAsync(
-                        DiscordEventCatalog.ModsUpdated,
-                        new Dictionary<string, string> { ["mods"] = joined });
-                    return;
-                }
-
+                StoreDeferredModUpdateCheck(check);
                 await StartModUpdateRestartFlowAsync(
                     updatedMods: updated,
                     countdownOverride: null,
-                    skipCountdown: false);
+                    skipCountdown: false,
+                    pendingState: check);
             }
             else
             {
+                if (check.HasState)
+                {
+                    check.Commit(msg => SendToWeb("log", msg));
+                    _deferredModUpdateCheck = null;
+                }
                 await NotifyDiscordEventAsync(
                     DiscordEventCatalog.ModsUpdated,
                     new Dictionary<string, string> { ["mods"] = joined });
@@ -467,14 +589,56 @@ public partial class MainForm
         }
     }
 
+    private void StoreDeferredModUpdateCheck(
+        ModUpdateChecker.ModUpdateCheckResult check,
+        bool? requiresNewLaunchOverride = null)
+    {
+        ServerBootSnapshot boot = _serverBootMonitor.Snapshot;
+        _deferredModUpdateCheck = check;
+        _deferredModUpdateLaunchId = boot.LaunchId;
+        _deferredModUpdateRequiresNewLaunch = requiresNewLaunchOverride
+            ?? boot.State != ServerBootState.Starting;
+        TryCommitDeferredModUpdateCheck(boot);
+    }
+
+    private void TryCommitDeferredModUpdateCheck(ServerBootSnapshot? snapshot = null)
+    {
+        if (_deferredModUpdateCheck is null)
+            return;
+
+        ServerBootSnapshot boot = snapshot ?? _serverBootMonitor.Snapshot;
+        if (!ModUpdateCommitPolicy.ShouldCommitDeferred(
+                boot.State,
+                boot.LaunchId,
+                _deferredModUpdateLaunchId,
+                _deferredModUpdateRequiresNewLaunch,
+                boot.IsManagedLaunch))
+        {
+            return;
+        }
+
+        CommitDeferredModUpdateCheck();
+    }
+
+    private void CommitDeferredModUpdateCheck()
+    {
+        ModUpdateChecker.ModUpdateCheckResult? check = _deferredModUpdateCheck;
+        _deferredModUpdateCheck = null;
+        check?.Commit(msg => SendToWeb("log", msg));
+    }
+
     private async Task StartModUpdateRestartFlowAsync(
         IReadOnlyList<string> updatedMods,
         TimeSpan? countdownOverride,
-        bool skipCountdown)
+        bool skipCountdown,
+        ModUpdateChecker.ModUpdateCheckResult? pendingState = null)
     {
         string? batPath = ResolveStartBatPath();
         if (batPath is null)
         {
+            if (_deferredModUpdateCheck is not null)
+                _deferredModUpdateRequiresNewLaunch = true;
+
             SendToWeb("log", Ui("mods.restartAbortedNoBat"));
             SendToWeb("mod_update_check_result", new
             {
@@ -486,6 +650,9 @@ public partial class MainForm
 
         if (IsServerMaintenanceActive)
         {
+            if (_deferredModUpdateCheck is not null)
+                _deferredModUpdateRequiresNewLaunch = true;
+
             SendToWeb("log", ResolveMaintenanceBlockMessage("mods.restartAbortedInProgress"));
             return;
         }
@@ -499,39 +666,48 @@ public partial class MainForm
             DiscordEventCatalog.ModsUpdated,
             new Dictionary<string, string> { ["mods"] = modsJoined });
 
-        await _modUpdateRestartFlow.RunAsync(
-            settings,
-            updatedMods,
-            countdownOverride,
-            skipCountdown,
-            async command =>
-            {
-                string response = await _rconManager.SendCommandAsync(
-                    _config.RconHost,
-                    _config.RconPort,
-                    _config.RconPassword,
-                    command);
-                SendToWeb("log", Ui("rcon.prefix", $"{command} → {response}"));
-                return response;
-            },
-            GetOnlinePlayerCountAsync,
-            async ct =>
-            {
-                _restartInProgress = true;
-                try
+        _activeModFlowDeferredCheck = pendingState;
+        try
+        {
+            await _modUpdateRestartFlow.RunAsync(
+                settings,
+                updatedMods,
+                countdownOverride,
+                skipCountdown,
+                async command =>
                 {
-                    await RunCleanSaveQuitStartAsync(batPath, ct, RestartReasons.ModUpdate);
-                }
-                finally
+                    string response = await _rconManager.SendCommandAsync(
+                        _config.RconHost,
+                        _config.RconPort,
+                        _config.RconPassword,
+                        command);
+                    SendToWeb("log", Ui("rcon.prefix", $"{command} → {response}"));
+                    return response;
+                },
+                GetOnlinePlayerCountAsync,
+                async ct =>
                 {
-                    _restartInProgress = false;
-                }
-            },
-            msg =>
-            {
-                SendToWeb("log", msg);
-                SendToWeb("server_console", new { line = msg });
-            });
+                    _restartInProgress = true;
+                    try
+                    {
+                        await RunCleanSaveQuitStartAsync(batPath, ct, RestartReasons.ModUpdate);
+                    }
+                    finally
+                    {
+                        _restartInProgress = false;
+                    }
+                },
+                msg =>
+                {
+                    SendToWeb("log", msg);
+                    SendToWeb("server_console", new { line = msg });
+                });
+        }
+        finally
+        {
+            if (ReferenceEquals(_activeModFlowDeferredCheck, pendingState))
+                _activeModFlowDeferredCheck = null;
+        }
     }
 
 }

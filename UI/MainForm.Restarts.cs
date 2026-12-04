@@ -384,10 +384,24 @@ public partial class MainForm
             IReadOnlyList<string> updatedMods = Array.Empty<string>();
             try
             {
-                updatedMods = await ModUpdateChecker.CheckForUpdatedModsAsync(
-                    GetConfiguredWorkshopIds(),
-                    msg => Mirror(msg),
-                    FormatUpdatedModLabel);
+                ModUpdateChecker.ModUpdateCheckResult modCheck =
+                    await ModUpdateChecker.CheckForUpdatedModsWithoutCommitAsync(
+                        GetConfiguredWorkshopIds(),
+                        msg => Mirror(msg),
+                        FormatUpdatedModLabel);
+                updatedMods = modCheck.UpdatedNames;
+                if (modCheck.HasState)
+                {
+                    if (updatedMods.Count == 0)
+                    {
+                        modCheck.Commit(msg => Mirror(msg));
+                        _deferredModUpdateCheck = null;
+                    }
+                    else
+                    {
+                        StoreDeferredModUpdateCheck(modCheck, requiresNewLaunchOverride: false);
+                    }
+                }
                 if (updatedMods.Count > 0)
                     Mirror(Ui("restart.discordModUpdateNote", string.Join(", ", updatedMods)));
             }
