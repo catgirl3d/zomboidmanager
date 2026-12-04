@@ -791,7 +791,7 @@
                 <p class="muted" style="margin:4px 0 0" data-i18n="players.hint">Actions use local RCON only.</p>
               </div>
               <div class="button-row" style="margin:0">
-                <button class="btn secondary" type="button" onclick="sendToCSharp('get_player_list')">
+                <button class="btn secondary" type="button" onclick="sendToCSharp('get_player_list'); sendToCSharp('get_whitelist')">
                   <svg class="icon" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>
                   <span data-i18n="players.refresh">Refresh</span>
                 </button>
@@ -807,8 +807,127 @@
             </label>
             <div id="players-list" class="players-list" style="margin-top:12px"></div>
 
+            <div class="card pm-actions-card" id="pm-actions-card" style="margin-top:16px">
+              <h4 style="margin:0" data-i18n="players.actions">Actions</h4>
+              <p class="muted" style="margin:4px 0 12px" data-i18n="players.actionsHint">Click a player in the list or in the whitelist to select them.</p>
+              <div class="form-grid">
+                <label class="form-field"><span data-i18n="players.name">Player name</span><input id="pm-player" type="text" autocomplete="off" /></label>
+                <label class="form-field"><span data-i18n="players.steamId">SteamID</span><input id="pm-steamid" type="text" inputmode="numeric" autocomplete="off" placeholder="7656119XXXXXXXXXX" /></label>
+              </div>
+              <div class="pm-groups">
+                <section class="pm-group">
+                  <h5 data-i18n="players.groupModeration">Moderation</h5>
+                  <label class="form-field"><span data-i18n="players.reason">Reason (optional)</span><input id="pm-reason" type="text" autocomplete="off" /></label>
+                  <div class="button-row">
+                    <button class="btn danger btn-sm" type="button" id="pm-kick" data-i18n="players.kick">Kick</button>
+                    <button class="btn danger btn-sm" type="button" id="pm-ban" data-i18n="players.ban">Ban</button>
+                    <button class="btn secondary btn-sm" type="button" id="pm-unban" data-i18n="players.unban">Unban</button>
+                  </div>
+                  <div class="button-row">
+                    <button class="btn danger btn-sm" type="button" id="pm-banid" data-i18n="players.banId">Ban SteamID</button>
+                    <button class="btn secondary btn-sm" type="button" id="pm-unbanid" data-i18n="players.unbanId">Unban SteamID</button>
+                  </div>
+                </section>
+                <section class="pm-group">
+                  <h5 data-i18n="players.level">Access level</h5>
+                  <div class="pm-inline">
+                    <select id="pm-level" aria-label="Access level" data-i18n-aria-label="players.level">
+                      <option value="" data-i18n="players.chooseLevel">Choose level…</option>
+                      <option value="admin">admin</option>
+                      <option value="moderator">moderator</option>
+                      <option value="overseer">overseer</option>
+                      <option value="gm">gm</option>
+                      <option value="observer">observer</option>
+                      <option value="none" data-i18n="players.levelNone">none (remove access)</option>
+                    </select>
+                    <button class="btn btn-sm" type="button" id="pm-access" data-i18n="players.setAccess">Set access</button>
+                  </div>
+                  <div id="pm-current-level" class="muted"></div>
+                </section>
+                <section class="pm-group">
+                  <h5 data-i18n="players.groupCheats">Godmode &amp; invisibility</h5>
+                  <div class="button-row">
+                    <button class="btn secondary btn-sm" type="button" id="pm-god-on" data-i18n="players.godOn">Godmode On</button>
+                    <button class="btn secondary btn-sm" type="button" id="pm-god-off" data-i18n="players.godOff">Godmode Off</button>
+                  </div>
+                  <div class="button-row">
+                    <button class="btn secondary btn-sm" type="button" id="pm-inv-on" data-i18n="players.invOn">Invisible On</button>
+                    <button class="btn secondary btn-sm" type="button" id="pm-inv-off" data-i18n="players.invOff">Invisible Off</button>
+                  </div>
+                </section>
+                <section class="pm-group">
+                  <h5 data-i18n="players.groupTeleport">Teleport</h5>
+                  <div class="pm-inline">
+                    <input id="pm-target" type="text" autocomplete="off" placeholder="Target player" data-i18n-placeholder="players.targetPlayer" />
+                    <button class="btn secondary btn-sm" type="button" id="pm-teleport" data-i18n="players.teleport">Teleport → target</button>
+                  </div>
+                </section>
+                <section class="pm-group">
+                  <h5 data-i18n="players.addItem">Give item</h5>
+                  <div class="pm-inline">
+                    <input id="pm-item" type="text" placeholder="Base.Axe" autocomplete="off" aria-label="Item ID" data-i18n-aria-label="players.itemId" />
+                    <input id="pm-qty" class="pm-num" type="number" min="1" step="1" value="1" aria-label="Quantity" data-i18n-aria-label="players.quantity" />
+                    <button class="btn secondary btn-sm" type="button" id="pm-additem" data-i18n="players.give">Give</button>
+                  </div>
+                </section>
+                <section class="pm-group">
+                  <h5 data-i18n="players.addXp">Give XP</h5>
+                  <div class="pm-inline">
+                    <select id="pm-skill" aria-label="Skill" data-i18n-aria-label="players.skill">
+                      <option value="Farming">Agriculture</option>
+                      <option value="Aiming">Aiming</option>
+                      <option value="Husbandry">Animal Care</option>
+                      <option value="Axe">Axe</option>
+                      <option value="Blacksmith">Blacksmithing</option>
+                      <option value="Butchering">Butchering</option>
+                      <option value="Woodwork">Carpentry</option>
+                      <option value="Carving">Carving</option>
+                      <option value="Cooking">Cooking</option>
+                      <option value="Electricity">Electrical</option>
+                      <option value="Doctor">First Aid</option>
+                      <option value="Fishing">Fishing</option>
+                      <option value="Fitness">Fitness</option>
+                      <option value="PlantScavenging">Foraging</option>
+                      <option value="Glassmaking">Glassmaking</option>
+                      <option value="FlintKnapping">Knapping</option>
+                      <option value="Lightfoot">Lightfooted</option>
+                      <option value="LongBlade">Long Blade</option>
+                      <option value="Blunt">Long Blunt</option>
+                      <option value="Maintenance">Maintenance</option>
+                      <option value="Masonry">Masonry</option>
+                      <option value="Mechanics">Mechanics</option>
+                      <option value="Nimble">Nimble</option>
+                      <option value="Pottery">Pottery</option>
+                      <option value="Reloading">Reloading</option>
+                      <option value="Sprinting">Running</option>
+                      <option value="SmallBlade">Short Blade</option>
+                      <option value="SmallBlunt">Short Blunt</option>
+                      <option value="Sneak">Sneaking</option>
+                      <option value="Spear">Spear</option>
+                      <option value="Strength">Strength</option>
+                      <option value="Tailoring">Tailoring</option>
+                      <option value="Tracking">Tracking</option>
+                      <option value="Trapping">Trapping</option>
+                      <option value="MetalWelding">Welding</option>
+                    </select>
+                    <input id="pm-xp" class="pm-num" type="number" min="1" step="1" value="50" aria-label="XP amount" data-i18n-aria-label="players.xpAmount" />
+                    <button class="btn secondary btn-sm" type="button" id="pm-addxp" data-i18n="players.give">Give</button>
+                  </div>
+                </section>
+              </div>
+              <div id="pm-result" class="muted" style="margin-top:12px"></div>
+            </div>
+
+            <div class="card" style="margin-top:16px">
+              <h4 style="margin:0 0 10px" data-i18n="players.serverMsg">Server message</h4>
+              <div class="path-row" style="margin-bottom:0">
+                <input id="pm-servermsg" type="text" autocomplete="off" />
+                <button class="btn" type="button" id="pm-send-msg" data-i18n="players.sendMsg">Send</button>
+              </div>
+            </div>
+
             <div class="card" id="whitelist-card" style="margin-top:16px">
-              <div class="button-row" style="justify-content:space-between;align-items:center">
+              <div class="pm-card-head">
                 <div>
                   <h4 style="margin:0" data-i18n="whitelist.title">Whitelist</h4>
                   <p class="muted" style="margin:4px 0 0" data-i18n="whitelist.hint">Accounts in db/{world}.db. Add/remove uses RCON (adduser / removeuserfromwhitelist). Requires the server to be running.</p>
@@ -835,80 +954,6 @@
                 <button class="btn" type="button" id="wl-add-btn" data-i18n="whitelist.add">Add User to Whitelist</button>
               </div>
             </div>
-
-            <div class="card" style="margin-top:16px">
-              <h4 data-i18n="players.actions">Actions</h4>
-              <div class="form-grid">
-                <label class="form-field"><span data-i18n="players.name">Player name</span><input id="pm-player" type="text" autocomplete="off" /></label>
-                <label class="form-field"><span data-i18n="players.reason">Reason (optional)</span><input id="pm-reason" type="text" autocomplete="off" /></label>
-                <label class="form-field"><span data-i18n="players.level">Access level</span>
-                  <select id="pm-level">
-                    <option value="admin">admin</option>
-                    <option value="moderator">moderator</option>
-                    <option value="overseer">overseer</option>
-                    <option value="gm">gm</option>
-                    <option value="observer">observer</option>
-                    <option value="none">none</option>
-                  </select>
-                </label>
-                <label class="form-field"><span data-i18n="players.password">Whitelist password</span><input id="pm-password" type="text" autocomplete="off" /></label>
-                <label class="form-field"><span data-i18n="players.targetPlayer">Teleport target player</span><input id="pm-target" type="text" autocomplete="off" /></label>
-                <label class="form-field"><span data-i18n="players.itemId">Item ID</span><input id="pm-item" type="text" placeholder="Base.Axe" autocomplete="off" /></label>
-                <label class="form-field"><span data-i18n="players.quantity">Quantity</span><input id="pm-qty" type="number" min="1" value="1" /></label>
-                <label class="form-field"><span data-i18n="players.skill">Skill (XP)</span>
-                  <select id="pm-skill">
-                    <option value="Perks.Strength">Strength</option>
-                    <option value="Perks.Fitness">Fitness</option>
-                    <option value="Perks.Sprinting">Sprinting</option>
-                    <option value="Perks.Lightfoot">Lightfoot</option>
-                    <option value="Perks.Nimble">Nimble</option>
-                    <option value="Perks.Sneak">Sneak</option>
-                    <option value="Perks.Axe">Axe</option>
-                    <option value="Perks.Blunt">Blunt</option>
-                    <option value="Perks.SmallBlade">SmallBlade</option>
-                    <option value="Perks.LongBlade">LongBlade</option>
-                    <option value="Perks.Spear">Spear</option>
-                    <option value="Perks.Maintenance">Maintenance</option>
-                    <option value="Perks.Aiming">Aiming</option>
-                    <option value="Perks.Reloading">Reloading</option>
-                    <option value="Perks.Farming">Farming</option>
-                    <option value="Perks.Carpentry">Carpentry</option>
-                    <option value="Perks.Cooking">Cooking</option>
-                    <option value="Perks.FirstAid">FirstAid</option>
-                    <option value="Perks.Electrical">Electrical</option>
-                    <option value="Perks.MetalWelding">MetalWelding</option>
-                    <option value="Perks.Mechanics">Mechanics</option>
-                    <option value="Perks.Tailoring">Tailoring</option>
-                  </select>
-                </label>
-                <label class="form-field"><span data-i18n="players.xpAmount">XP amount</span><input id="pm-xp" type="number" min="1" value="50" /></label>
-              </div>
-              <div class="button-row" style="margin-top:12px; flex-wrap:wrap">
-                <button class="btn danger" type="button" id="pm-kick" data-i18n="players.kick">Kick</button>
-                <button class="btn danger" type="button" id="pm-ban" data-i18n="players.ban">Ban</button>
-                <button class="btn danger" type="button" id="pm-banid" data-i18n="players.banId">Ban SteamID</button>
-                <button class="btn secondary" type="button" id="pm-unban" data-i18n="players.unban">Unban</button>
-                <button class="btn secondary" type="button" id="pm-unbanid" data-i18n="players.unbanId">Unban SteamID</button>
-                <button class="btn secondary" type="button" id="pm-access" data-i18n="players.setAccess">Set access</button>
-                <button class="btn secondary" type="button" id="pm-god-on" data-i18n="players.godOn">Godmode On</button>
-                <button class="btn secondary" type="button" id="pm-god-off" data-i18n="players.godOff">Godmode Off</button>
-                <button class="btn secondary" type="button" id="pm-inv-on" data-i18n="players.invOn">Invisible On</button>
-                <button class="btn secondary" type="button" id="pm-inv-off" data-i18n="players.invOff">Invisible Off</button>
-                <button class="btn secondary" type="button" id="pm-teleport" data-i18n="players.teleport">Teleport → target</button>
-                <button class="btn secondary" type="button" id="pm-additem" data-i18n="players.addItem">Give item</button>
-                <button class="btn secondary" type="button" id="pm-addxp" data-i18n="players.addXp">Give XP</button>
-                <button class="btn secondary" type="button" id="pm-wl-add" data-i18n="players.wlAdd">Whitelist add</button>
-                <button class="btn secondary" type="button" id="pm-wl-remove" data-i18n="players.wlRemove">Whitelist remove</button>
-              </div>
-              <label class="form-field" style="margin-top:12px">
-                <span data-i18n="players.serverMsg">Server message</span>
-                <div class="path-row">
-                  <input id="pm-servermsg" type="text" autocomplete="off" />
-                  <button class="btn" type="button" id="pm-send-msg" data-i18n="players.sendMsg">Send</button>
-                </div>
-              </label>
-              <div id="pm-result" class="muted" style="margin-top:8px"></div>
-            </div>
           </div>
 
           <div id="discord-panel" class="card hidden">
@@ -925,11 +970,11 @@
                 <span data-i18n="discord.close">Close</span>
               </button>
             </div>
-            <label class="form-field">
+            <label class="form-field" style="margin-top:16px">
               <span data-i18n="discord.webhook">Webhook URL</span>
               <input id="discord-webhook-url" type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/..." />
             </label>
-            <label class="form-field checkbox-row">
+            <label class="checkbox-row" style="margin-top:12px">
               <input id="discord-notify-enabled" type="checkbox" />
               <span data-i18n="discord.notifyEnabled">Master switch: enable Discord webhook notifications</span>
             </label>

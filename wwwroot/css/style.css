@@ -1507,8 +1507,115 @@ select:focus {
 }
 
 .player-action-menu {
-  max-width: 180px;
+  max-width: 200px;
   cursor: pointer;
+}
+
+.player-row-main {
+  min-width: 0;
+}
+
+.player-row-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.player-row.is-static {
+  cursor: default;
+}
+
+.player-row.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.access-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.access-badge.is-elevated {
+  border-color: var(--accent);
+  color: var(--accent-hover);
+}
+
+/* Tool panel headers: keep the action buttons on the right instead of wrapping them under a long hint. */
+#tab-tools > .card > .button-row:first-child {
+  flex-wrap: nowrap;
+  align-items: flex-start !important;
+}
+
+#tab-tools > .card > .button-row:first-child > :first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+#tab-tools > .card > .button-row:first-child > .button-row:last-child {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+}
+
+.pm-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.pm-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.pm-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.pm-group h5 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pm-group .button-row {
+  margin-top: 0;
+  gap: 8px;
+}
+
+.pm-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pm-inline > input,
+.pm-inline > select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pm-inline > .pm-num {
+  flex: 0 0 84px;
+}
+
+.pm-inline > .btn {
+  flex-shrink: 0;
 }
 
 .checkbox-row {
