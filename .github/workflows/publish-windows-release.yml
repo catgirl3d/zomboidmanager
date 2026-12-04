@@ -94,7 +94,19 @@ jobs:
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "notes_file=$notesPath" >> $env:GITHUB_OUTPUT
 
-      - name: Run tests
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install JavaScript test dependencies
+        run: npm ci
+
+      - name: Run JavaScript tests
+        run: npm run test:js
+
+      - name: Run C# tests
         run: dotnet test ZomboidManager.Tests/ZomboidManager.Tests.csproj -c Release --nologo
 
       - name: Publish self-contained EXE
