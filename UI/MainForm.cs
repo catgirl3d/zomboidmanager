@@ -33,6 +33,7 @@ public partial class MainForm : Form
     private readonly StatsHistoryStore _statsHistory = new();
     private readonly StatsCollector _statsCollector;
     private readonly ModUpdateRestartFlow _modUpdateRestartFlow = new();
+    private readonly ModUpdateFailureNotifier _modUpdateFailureNotifier = new();
     private readonly System.Windows.Forms.Timer _hardwareTimer;
     private readonly System.Windows.Forms.Timer _modUpdatePollTimer;
     private readonly System.Windows.Forms.Timer _modUpdateStatusTimer;
@@ -40,6 +41,9 @@ public partial class MainForm : Form
     private bool _deferredServicesStarted;
     private List<object> _cachedHardwarePorts = new();
     private bool _modUpdateCheckInFlight;
+    private ModUpdateChecker.ModUpdateCheckResult? _deferredModUpdateCheck;
+    private long _deferredModUpdateLaunchId;
+    private bool _deferredModUpdateRequiresNewLaunch;
     private bool _userStopInProgress;
     private readonly Stopwatch _startupWatch = Stopwatch.StartNew();
     private ServerBootMonitor _serverBootMonitor = null!;

@@ -573,6 +573,8 @@ public partial class MainForm
             ServerBootState previousState = _lastBootState;
             _lastBootState = current.State;
 
+            TryCommitDeferredModUpdateCheck(current);
+
             if (current.State == ServerBootState.Unverified
                 && previousState == ServerBootState.Starting
                 && !_userStopInProgress

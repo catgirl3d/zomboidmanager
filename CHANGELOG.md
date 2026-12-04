@@ -5,6 +5,8 @@
 ### Fixed
 - **SteamCMD update lock** — Start, Stop, Restart, and mod-update restarts are blocked while a SteamCMD update is writing server files, with the affected buttons disabled; an update also refuses to start while a stop, restart, or mod-update restart is running
 - **Close during maintenance** — the manager cannot close while a SteamCMD update, stop, restart, or mod-update restart is in progress, so a pending restart cannot start the server after the window closes and SteamCMD does not keep writing files in the background
+- **Deferred mod restarts** — if a mod update is found while another server operation is running, the auto-restart is no longer silently lost; the update stays pending until the server is restarted and is retried on the next mod check otherwise
+- **Mod update failure notices** — a repeated auto-restart failure for the same mod update is reported once instead of every 15 minutes
 - **Server start detection** — the manager follows the running server’s actual `-cachedir` and confirms readiness by RCON or the current launch’s log marker; a portable server is no longer stuck on “Server is starting”
 - **Process inspection resilience** — an access-denied or WMI process lookup no longer marks a running server offline, and a stale launcher no longer blocks a restart after Java has stopped
 - **Reconnect to a running server** — reopening the manager with RCON disabled reads the current server session log, so the server no longer stays “unverified” until the next restart

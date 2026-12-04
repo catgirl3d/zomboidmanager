@@ -172,7 +172,8 @@ public static class AppLocalizer
             ["mods.noUpdates"] = "No mod updates detected.",
             ["mods.updated"] = "Mods updated: {0}",
             ["mods.checkFailed"] = "Mod update check failed: {0}",
-            ["mods.restartInProgress"] = "Mod updates found but a restart is already in progress — Discord notify only.",
+            ["mods.restartDeferredMaintenance"] =
+                "Mod updates found ({0}), but a server operation is in progress. The restart will be retried on the next mod check.",
             ["mods.manualCheck"] = "Manual Workshop mod update check…",
             ["mods.scheduledCheck"] = "Scheduled Workshop mod update check…",
             ["mods.workshopUpdatesDetected"] = "Workshop updates detected: {0}",
@@ -423,8 +424,8 @@ public static class AppLocalizer
             ["mods.noUpdates"] = "Keine Mod-Updates gefunden.",
             ["mods.updated"] = "Mods aktualisiert: {0}",
             ["mods.checkFailed"] = "Mod-Update-Prüfung fehlgeschlagen: {0}",
-            ["mods.restartInProgress"] =
-                "Mod-Updates gefunden, aber Restart läuft bereits — nur Discord-Benachrichtigung.",
+            ["mods.restartDeferredMaintenance"] =
+                "Mod-Updates gefunden ({0}), aber eine Server-Aktion läuft. Der Neustart wird bei der nächsten Mod-Prüfung erneut versucht.",
             ["mods.manualCheck"] = "Manuelle Workshop-Mod-Update-Prüfung…",
             ["mods.scheduledCheck"] = "Geplante Workshop-Mod-Update-Prüfung…",
             ["mods.workshopUpdatesDetected"] = "Workshop-Updates erkannt: {0}",
