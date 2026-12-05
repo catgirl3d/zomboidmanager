@@ -101,6 +101,9 @@ selftest-*.txt
 ## Raw screenshot originals (not for GitHub)
 docs/screenshots/_raw/
 
+## Marketing assets kept locally (not for GitHub)
+docs/marketing/
+
 ## Local test / scratch at the repo root (personal machine paths, throwaway servers)
 # Root-anchored so nested test folders are not silently ignored.
 /test/
