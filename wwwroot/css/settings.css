@@ -118,6 +118,11 @@
   min-width: 0;
 }
 
+.settings-subgrid .path-hint-row {
+  margin-top: 2px;
+  margin-bottom: 0;
+}
+
 .settings-rcon-card .form-grid {
   margin-bottom: 0;
 }

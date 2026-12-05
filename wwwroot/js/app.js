@@ -30,6 +30,10 @@
   let lastZomboidPathInfo = null;
   let pendingZomboidDataPath = null;
   let steamCmdUpdateActive = false;
+  let steamCmdDownloadActive = false;
+  let steamCmdFound = false;
+  let lastSteamCmdInfo = null;
+  let pendingModAddRetryInput = null;
 
   function tr(key) {
     return typeof window.t === "function" ? window.t(key) : key;
@@ -395,6 +399,7 @@
       return;
     }
 
+    pendingModAddRetryInput = null;
     const input = document.getElementById("mod-add-input")?.value.trim() || "";
     if (!input) {
       setModAddStatus(tr("modAdd.invalidId"), true);
@@ -441,6 +446,9 @@
           .map((warning) => `<li>${escapeHtml(warning)}</li>`)
           .join("")}</ul>`
       : "";
+    const steamCmdDownload = preview.steamCmdMissing
+      ? `<div class="button-row" style="margin-top:8px"><button class="btn secondary" type="button" id="mod-add-download-steamcmd">${tr("modAdd.downloadSteamCmd")}</button></div>`
+      : "";
     const manual = `
       <label class="form-field mod-add-manual">
         <span>${tr(preview.needsManualModIds ? "modAdd.manualModIds" : "modAdd.additionalModIds")}</span>
@@ -454,6 +462,7 @@
         <a href="#" class="mod-add-steam">${tr("mod.openSteam")}</a>
       </div>
       ${warnings}
+      ${steamCmdDownload}
       ${rows || `<p class="muted">${tr("modAdd.noDetectedMods")}</p>`}
       ${manual}
       <div class="button-row" style="margin-top:10px;flex-wrap:wrap">
@@ -477,8 +486,16 @@
     });
     box.querySelector("#mod-add-clear")?.addEventListener("click", () => {
       modAddPreview = null;
+      pendingModAddRetryInput = null;
       renderModAddPreview();
       setModAddStatus("");
+    });
+    box.querySelector("#mod-add-download-steamcmd")?.addEventListener("click", (event) => {
+      event.currentTarget.disabled = true;
+      pendingModAddRetryInput =
+        document.getElementById("mod-add-input")?.value.trim() || null;
+      setModAddStatus(tr("modAdd.downloadingSteamCmd"));
+      sendToCSharp("download_steamcmd");
     });
     box.querySelector("#mod-add-apply")?.addEventListener("click", (event) => {
       const manualValue = document.getElementById("mod-add-manual")?.value || "";
@@ -860,6 +877,17 @@
         steamUpdateBranch
       });
     });
+
+    const steamCmdDownloadBtn = document.getElementById("settings-steamcmd-download");
+    if (steamCmdDownloadBtn) {
+      steamCmdDownloadBtn.addEventListener("click", () => {
+        if (steamCmdDownloadActive) {
+          return;
+        }
+        steamCmdDownloadBtn.disabled = true;
+        sendToCSharp("download_steamcmd");
+      });
+    }
   }
 
   function fileNameFromPath(path) {
@@ -2255,6 +2283,108 @@
     }
     sendToCSharp("update_server");
   };
+
+  function setSteamCmdDownloadStatus(message, isError = false) {
+    const status = document.getElementById("settings-steamcmd-status");
+    const row = document.getElementById("settings-steamcmd-hint-row");
+    if (status) {
+      status.textContent = message || "";
+      status.classList.toggle("warning", isError);
+    }
+    if (row) {
+      row.classList.toggle("hidden", !message);
+    }
+  }
+
+  function applySteamCmdInfo(payload) {
+    lastSteamCmdInfo = {
+      found: Boolean(payload?.steamCmdFound),
+      effectivePath: payload?.steamCmdEffectivePath || ""
+    };
+    renderSteamCmdInfo();
+  }
+
+  function renderSteamCmdInfo() {
+    if (!lastSteamCmdInfo || steamCmdDownloadActive) {
+      return;
+    }
+
+    const { found, effectivePath } = lastSteamCmdInfo;
+    steamCmdFound = found;
+
+    const button = document.getElementById("settings-steamcmd-download");
+    if (button) {
+      button.classList.toggle("hidden", found);
+      button.disabled = false;
+    }
+
+    if (found) {
+      setSteamCmdDownloadStatus(fillTemplate("settings.steamCmdFound", { path: effectivePath }));
+    } else {
+      setSteamCmdDownloadStatus(tr("settings.steamCmdMissing"), true);
+    }
+  }
+
+  function setSteamCmdDownloadBusy(active) {
+    steamCmdDownloadActive = active;
+    const button = document.getElementById("settings-steamcmd-download");
+    if (button) {
+      button.disabled = active;
+      button.classList.toggle("hidden", !active && steamCmdFound);
+    }
+  }
+
+  function handleCSharpSteamcmdDownloadStatus(message) {
+    const payload = message.payload || {};
+    const active = Boolean(payload.active);
+    const success = Boolean(payload.success);
+    const text = payload.message || "";
+    setSteamCmdDownloadBusy(active);
+
+    if (text) {
+      setSteamCmdDownloadStatus(text, !active && !success);
+      if (pendingModAddRetryInput && active) {
+        setModAddStatus(text);
+      }
+    }
+
+    if (active) {
+      return;
+    }
+
+    if (success) {
+      steamCmdFound = true;
+      lastSteamCmdInfo = {
+        found: true,
+        effectivePath: payload.path || lastSteamCmdInfo?.effectivePath || ""
+      };
+      if (payload.path) {
+        setInputValue("settings-steamcmd-path", payload.path);
+      }
+      document.getElementById("settings-steamcmd-download")?.classList.add("hidden");
+      showToast(text || tr("settings.steamCmdInstalled"), true);
+
+      const retryInput = pendingModAddRetryInput;
+      pendingModAddRetryInput = null;
+      if (retryInput) {
+        const currentInput = document.getElementById("mod-add-input")?.value.trim() || "";
+        if (currentInput && currentInput === retryInput) {
+          requestModAddPreview();
+        }
+      }
+      return;
+    }
+
+    const failedModAddRetry = pendingModAddRetryInput !== null;
+    pendingModAddRetryInput = null;
+    if (failedModAddRetry) {
+      document.getElementById("mod-add-download-steamcmd")?.removeAttribute("disabled");
+      setModAddStatus(text, true);
+    }
+    if (text) {
+      showToast(text, false);
+    }
+  }
 
   function setBackupProgressModal(active, done, file, total, percent) {
     const modal = document.getElementById("backup-progress-modal");
@@ -4520,6 +4650,7 @@
       applyUiLanguage(payload.uiLanguage);
     }
 
+    applySteamCmdInfo(payload);
     updateInfoBanners(payload);
     applyDiscordSettings(payload);
 
@@ -4563,6 +4694,14 @@
     if (confirm(msg)) {
       switchTab("server");
       sendToCSharp("update_server_confirmed");
+    }
+    return;
+  }
+
+  function handleCSharpConfirmSteamCmdDownload(message) {
+    const msg = (message.payload && message.payload.message) || tr("steamcmd.downloadOffer");
+    if (confirm(msg)) {
+      sendToCSharp("download_steamcmd", { thenUpdate: true });
     }
     return;
   }
@@ -4849,6 +4988,7 @@
     if (lang) {
       applyUiLanguage(lang);
     }
+    renderSteamCmdInfo();
     // Refresh dynamic labels that i18n must not overwrite.
     updateInfoBanners({
       zomboidDataPath: document.getElementById("settings-zomboid-path")?.value || "",
@@ -5233,7 +5373,9 @@
     ["server_status", handleCSharpServerStatus],
     ["settings_data", handleCSharpSettingsData],
     ["confirm_update", handleCSharpConfirmUpdate],
+    ["confirm_steamcmd_download", handleCSharpConfirmSteamCmdDownload],
     ["steamcmd_update_status", handleCSharpSteamcmdUpdateStatus],
+    ["steamcmd_download_status", handleCSharpSteamcmdDownloadStatus],
     ["toast_success", handleCSharpToastSuccess],
     ["mod_update_restart_status", handleCSharpModUpdateRestartStatus],
     ["mod_update_check_result", handleCSharpModUpdateCheckResult],

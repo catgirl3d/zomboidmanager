@@ -39,6 +39,15 @@ public static class AppLocalizer
         {
             // SteamCMD update
             ["steamcmd.notFound"] = "SteamCMD not found: {0}",
+            ["steamcmd.downloadOffer"] = "SteamCMD is required for this action. Download it now?",
+            ["steamcmd.downloading"] = "Downloading SteamCMD… {0}%",
+            ["steamcmd.extracting"] = "Extracting SteamCMD…",
+            ["steamcmd.bootstrapping"] = "Initializing SteamCMD (first launch)…",
+            ["steamcmd.selfUpdate"] = "SteamCMD is updating itself…",
+            ["steamcmd.installed"] = "SteamCMD is ready.",
+            ["steamcmd.installFailed"] = "SteamCMD installation failed: {0}",
+            ["steamcmd.downloadBusy"] = "A SteamCMD download is already running.",
+            ["steamcmd.notInstalled"] = "SteamCMD is not installed. Use Download SteamCMD in Settings → Paths.",
             ["steamcmd.alreadyRunning"] = "A server update is already running.",
             ["steamcmd.blockedByMaintenance"] =
                 "Cannot update the server while a start, stop, or restart is in progress.",
@@ -224,7 +233,7 @@ public static class AppLocalizer
             ["modAdd.noIni"] = "Load a server.ini in Config first.",
             ["modAdd.failed"] = "Mod Manager error: {0}",
             ["modAdd.steamCmdMissing"] =
-                "SteamCMD path is not configured. Enter Mod IDs manually or configure it in Settings.",
+                "SteamCMD is not installed. Download it in Settings or use the Download SteamCMD button.",
             ["modAdd.stopForDownload"] =
                 "The server is running, so SteamCMD was not started. Stop the server to download missing metadata.",
             ["modAdd.downloadDone"] = "Workshop item downloaded.",
@@ -314,6 +323,8 @@ public static class AppLocalizer
             ["close.leaveRunning"] = "Leave running in background",
             ["close.updateInProgress"] =
                 "A SteamCMD update is running. Wait for it to finish before closing Zomboid Manager.",
+            ["close.steamCmdInstallInProgress"] =
+                "SteamCMD is being installed. Wait for it to finish before closing Zomboid Manager.",
             ["close.maintenanceInProgress"] =
                 "A server operation is in progress. Wait for it to finish before closing Zomboid Manager.",
 
@@ -364,6 +375,15 @@ public static class AppLocalizer
         new Dictionary<string, string>
         {
             ["steamcmd.notFound"] = "SteamCMD nicht gefunden: {0}",
+            ["steamcmd.downloadOffer"] = "Für diese Aktion wird SteamCMD benötigt. Jetzt herunterladen?",
+            ["steamcmd.downloading"] = "SteamCMD wird heruntergeladen… {0}%",
+            ["steamcmd.extracting"] = "SteamCMD wird entpackt…",
+            ["steamcmd.bootstrapping"] = "SteamCMD wird initialisiert (erster Start)…",
+            ["steamcmd.selfUpdate"] = "SteamCMD aktualisiert sich selbst…",
+            ["steamcmd.installed"] = "SteamCMD ist bereit.",
+            ["steamcmd.installFailed"] = "SteamCMD-Installation fehlgeschlagen: {0}",
+            ["steamcmd.downloadBusy"] = "Ein SteamCMD-Download läuft bereits.",
+            ["steamcmd.notInstalled"] = "SteamCMD ist nicht installiert. In den Einstellungen unter Pfade herunterladen.",
             ["steamcmd.alreadyRunning"] = "Ein Server-Update läuft bereits.",
             ["steamcmd.blockedByMaintenance"] =
                 "Update nicht möglich, während Start, Stopp oder Neustart läuft.",
@@ -546,7 +566,7 @@ public static class AppLocalizer
             ["modAdd.noIni"] = "Zuerst eine server.ini im Config-Tab laden.",
             ["modAdd.failed"] = "Mod-Manager-Fehler: {0}",
             ["modAdd.steamCmdMissing"] =
-                "SteamCMD-Pfad ist nicht konfiguriert. Mod-IDs manuell eingeben oder SteamCMD in den Einstellungen setzen.",
+                "SteamCMD ist nicht installiert. In den Einstellungen oder über die Schaltfläche SteamCMD herunterladen installieren.",
             ["modAdd.stopForDownload"] =
                 "Der Server läuft, daher wurde SteamCMD nicht gestartet. Server stoppen, um fehlende Metadaten zu laden.",
             ["modAdd.downloadDone"] = "Workshop-Item heruntergeladen.",
@@ -632,7 +652,9 @@ public static class AppLocalizer
             ["close.stopAndClose"] = "Server stoppen & schließen",
             ["close.leaveRunning"] = "Im Hintergrund weiterlaufen lassen",
             ["close.updateInProgress"] =
-                "Ein SteamCMD-Update läuft. Bitte warte, bis es abgeschlossen ist, bevor du Zomboid Manager schließt.",
+                "Ein SteamCMD-Update läuft. Warte, bis es abgeschlossen ist, bevor Zomboid Manager geschlossen wird.",
+            ["close.steamCmdInstallInProgress"] =
+                "SteamCMD wird installiert. Warte, bis die Installation abgeschlossen ist, bevor Zomboid Manager geschlossen wird.",
             ["close.maintenanceInProgress"] =
                 "Eine Server-Aktion läuft. Bitte warte, bis sie abgeschlossen ist, bevor du Zomboid Manager schließt.",
 

@@ -883,14 +883,19 @@ public partial class MainForm
             IReadOnlyList<ModWorkshopCandidate> found = scan.FindByWorkshopId(workshopId);
             var warnings = new List<string>();
             bool downloaded = false;
+            bool steamCmdMissing = false;
             string? downloadMessage = null;
 
             if (found.Count == 0)
             {
-                if (string.IsNullOrWhiteSpace(_config.SteamCmdPath)
-                    || !File.Exists(_config.SteamCmdPath))
+                if (_steamCmdDownloadInFlight)
+                {
+                    warnings.Add(Ui("modAdd.blockedMaintenance"));
+                }
+                else if (ResolveSteamCmdPath() is not string steamCmdPath)
                 {
                     warnings.Add(Ui("modAdd.steamCmdMissing"));
+                    steamCmdMissing = true;
                 }
                 else if (!TryEnsureServerStopped(out _))
                 {
@@ -911,7 +916,7 @@ public partial class MainForm
                     try
                     {
                         download = await WorkshopDownloader.DownloadAsync(
-                            _config.SteamCmdPath,
+                            steamCmdPath,
                             workshopId,
                             WorkshopDownloader.DefaultTimeout,
                             line => SendToWeb("log", line),
@@ -1016,6 +1021,7 @@ public partial class MainForm
                 needsManualModIds = preview.NeedsManualModIds,
                 usesSteamSuggestions = preview.UsesSteamSuggestions,
                 downloaded,
+                steamCmdMissing,
                 downloadMessage,
                 warnings = warnings.Distinct(StringComparer.Ordinal).ToList()
             });

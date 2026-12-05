@@ -23,6 +23,17 @@ test("normalizeAddPreview selects new mods and leaves configured ones unchecked"
   assert.equal(preview.mods[1].selected, false);
 });
 
+test("normalizeAddPreview preserves the missing SteamCMD flag", () => {
+  const preview = modManager.normalizeAddPreview({
+    workshopId: "111",
+    steamCmdMissing: true,
+    mods: [],
+    warnings: []
+  });
+
+  assert.equal(preview.steamCmdMissing, true);
+});
+
 test("collectSelectedModIds merges selected and manually typed ids without duplicates", () => {
   const preview = modManager.normalizeAddPreview({
     workshopId: "3811483602",

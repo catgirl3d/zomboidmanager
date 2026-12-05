@@ -20,7 +20,8 @@ public partial class MainForm
         restartInProgress: _restartInProgress,
         userStopInProgress: _userStopInProgress,
         modUpdateRestartActive: _modUpdateRestartFlow.IsActive,
-        modWorkshopDownloadInFlight: _modAddDownloadInFlight);
+        modWorkshopDownloadInFlight: _modAddDownloadInFlight)
+        || _steamCmdDownloadInFlight;
 
     private string ResolveMaintenanceBlockMessage(string fallbackKey) =>
         Ui(_steamCmdUpdateInFlight ? "steamcmd.alreadyRunning" : fallbackKey);
@@ -339,13 +340,18 @@ public partial class MainForm
             return;
         }
 
-        string steamCmdPath = string.IsNullOrWhiteSpace(_config.SteamCmdPath)
-            ? "C:\\steamcmd\\steamcmd.exe"
-            : _config.SteamCmdPath;
-
-        if (!File.Exists(steamCmdPath))
+        if (_steamCmdDownloadInFlight)
         {
-            SendToWeb("log", Ui("steamcmd.notFound", steamCmdPath));
+            SendToWeb("log", Ui("steamcmd.downloadBusy"));
+            return;
+        }
+
+        if (ResolveSteamCmdPath() is null)
+        {
+            SendToWeb("confirm_steamcmd_download", new
+            {
+                message = Ui("steamcmd.downloadOffer")
+            });
             return;
         }
 
@@ -390,15 +396,26 @@ public partial class MainForm
             return;
         }
 
+        if (_steamCmdDownloadInFlight)
+        {
+            SendToWeb("log", Ui("steamcmd.downloadBusy"));
+            return;
+        }
+
         _steamCmdUpdateInFlight = true;
         SteamCmdConsoleFilter.ResetProgressTracking();
         PushSteamCmdUpdateStatus(true, Ui("steamcmd.statusChecking"));
 
         try
         {
-            string steamCmdPath = string.IsNullOrWhiteSpace(_config.SteamCmdPath)
-                ? "C:\\steamcmd\\steamcmd.exe"
-                : _config.SteamCmdPath;
+            string? steamCmdPath = ResolveSteamCmdPath();
+            if (steamCmdPath is null)
+            {
+                SendToWeb("server_console", new { line = Ui("steamcmd.notInstalled") });
+                SendToWeb("log", Ui("steamcmd.notInstalled"));
+                return;
+            }
+
             string serverPath = _config.ServerPath ?? string.Empty;
 
             if (string.IsNullOrWhiteSpace(serverPath))

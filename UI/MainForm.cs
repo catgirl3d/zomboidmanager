@@ -485,6 +485,10 @@ public partial class MainForm : Form
                     _ = HandleUpdateServerConfirmedAsync();
                     break;
 
+                case "download_steamcmd":
+                    _ = HandleDownloadSteamCmdAsync(message.Data);
+                    break;
+
                 case "create_backup":
                     _ = HandleCreateBackupAsync();
                     break;
@@ -803,7 +807,9 @@ public partial class MainForm : Form
     {
         string message = _steamCmdUpdateInFlight
             ? Ui("close.updateInProgress")
-            : Ui("close.maintenanceInProgress");
+            : _steamCmdDownloadInFlight
+                ? Ui("close.steamCmdInstallInProgress")
+                : Ui("close.maintenanceInProgress");
         MessageBox.Show(
             this,
             message,
@@ -871,7 +877,7 @@ public partial class MainForm : Form
         bool closeManager = false;
         try
         {
-            if (IsServerMaintenanceActive)
+            if (IsServerMaintenanceActive || _steamCmdDownloadInFlight)
             {
                 ShowCloseBlockedByMaintenance();
                 return;
