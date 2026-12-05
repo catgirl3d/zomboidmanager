@@ -98,9 +98,6 @@ selftest-*.txt
 **/servertest_SandboxVars.lua.*
 **/*_SandboxVars.lua.pre-repair.bak
 
-## Raw screenshot originals (not for GitHub)
-docs/screenshots/_raw/
-
 ## Marketing assets kept locally (not for GitHub)
 docs/marketing/
 
