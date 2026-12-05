@@ -38,6 +38,7 @@
         })
         .filter((mod) => mod.modId),
       needsManualModIds: Boolean(payload.needsManualModIds),
+      steamCmdMissing: Boolean(payload.steamCmdMissing),
       warnings: Array.isArray(payload.warnings)
         ? payload.warnings.map((warning) => String(warning))
         : []
