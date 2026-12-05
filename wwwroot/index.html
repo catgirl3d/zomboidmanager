@@ -16,7 +16,6 @@
     <symbol id="i-chart-line" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></symbol>
     <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
     <symbol id="i-circle-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
-    <symbol id="i-coffee" viewBox="0 0 24 24"><path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></symbol>
     <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
     <symbol id="i-flask-conical" viewBox="0 0 24 24"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/></symbol>
@@ -25,7 +24,6 @@
     <symbol id="i-languages" viewBox="0 0 24 24"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></symbol>
     <symbol id="i-map" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/></symbol>
     <symbol id="i-megaphone" viewBox="0 0 24 24"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></symbol>
-    <symbol id="i-message-circle" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
     <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></symbol>
     <symbol id="i-package" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
@@ -626,7 +624,7 @@
             <div class="card tool-card" onclick="openDiscordTool()">
               <h3><svg class="icon" aria-hidden="true"><use href="#i-bell"></use></svg>
               <span data-i18n="tools.discordEvents">Discord Events</span></h3>
-              <p data-i18n="tools.discordEventsDesc">Notify Discord on restarts and player joins</p>
+              <p data-i18n="tools.discordEventsDesc">Notify Discord about restarts and mod updates</p>
             </div>
             <div class="card tool-card" onclick="openAdminCommandsTool()">
               <h3><svg class="icon" aria-hidden="true"><use href="#i-book-open"></use></svg>
@@ -1200,7 +1198,7 @@
         <div id="tab-help" class="tab-content hidden">
           <div class="card">
             <h2 class="help-title">Zomboid Manager</h2>
-            <div id="app-version" class="help-version">Version 1.1.0</div>
+            <div id="app-version" class="help-version"></div>
             <p class="muted" data-i18n="help.desc">
               Zomboid Manager manages your Project Zomboid Dedicated Server: automated restarts, RCON control, and server tools — all in one place.
             </p>
@@ -1208,14 +1206,6 @@
               <button class="btn" type="button" onclick="sendToCSharp('check_updates')">
                 <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
                 <span data-i18n="help.updates">Update</span>
-              </button>
-              <button class="btn secondary" type="button" onclick="sendToCSharp('open_discord')">
-                <svg class="icon" aria-hidden="true"><use href="#i-message-circle"></use></svg>
-                <span data-i18n="help.discord">Discord</span>
-              </button>
-              <button class="btn secondary" type="button" onclick="sendToCSharp('open_donate')">
-                <svg class="icon" aria-hidden="true"><use href="#i-coffee"></use></svg>
-                <span data-i18n="help.donate">Donate</span>
               </button>
             </div>
             <p class="help-footer" data-i18n="help.footer">Built for the Project Zomboid community</p>

@@ -57,7 +57,9 @@ Re-running the workflow for the same version deletes and recreates that release 
 1. The workflow run is green.
 2. The GitHub release has tag `vX.Y.Z`, asset `ZomboidManager.exe`, and is marked **Latest**.
 3. Download the EXE and open **Properties → Details**: File version is `X.Y.Z.0`; product version starts with `X.Y.Z` (the SDK appends `+<commit>`).
-4. From a previous version, open **Help → Update** (or relaunch and accept the startup prompt). The update must install and the app must report the new version.
+4. From a build that already checks `catgirl3d/zomboidmanager` (v1.1.1 or newer), open **Help → Update** (or relaunch and accept the startup prompt). The update must install and the app must report the new version.
+
+> Builds older than v1.1.1 check the previous Vuscoo repository. They will not be offered this release automatically — install the new EXE manually once. Later versions update from `catgirl3d/zomboidmanager`.
 
 Signing is not part of the workflow; the published EXE is unsigned.
 
@@ -111,10 +113,11 @@ Result: one self-contained `ZomboidManager.exe`. That file is enough for distrib
    - Asset: **`ZomboidManager.exe`** (not the whole folder)
    - Publish
 
-Or:
+Create `release-notes.md` with only the `## vX.Y.Z` section from `CHANGELOG.md` — the Actions workflow extracts this section automatically, but the manual path does not. Then:
 
 ```powershell
-gh release create vX.Y.Z "dist\ZomboidManager\ZomboidManager.exe" --title "Zomboid Manager vX.Y.Z" --notes-file CHANGELOG.md --repo catgirl3d/zomboidmanager
+$sha = git rev-parse HEAD
+gh release create vX.Y.Z "dist\ZomboidManager\ZomboidManager.exe" --title "Zomboid Manager vX.Y.Z" --notes-file release-notes.md --target $sha --repo catgirl3d/zomboidmanager
 ```
 
 ## Users
@@ -122,4 +125,4 @@ gh release create vX.Y.Z "dist\ZomboidManager\ZomboidManager.exe" --title "Zombo
 1. Download `ZomboidManager.exe` once and run it.
 2. After that, update from inside the app (**Help → Update**).
 
-Auto-update reads the latest GitHub release and replaces the EXE in place. Settings under `%LocalAppData%\ZomboidManager\` are preserved.
+> Builds older than v1.1.1 check the old Vuscoo repository and need a one-time manual EXE replacement. From v1.1.1 onward, auto-update reads the latest release from `catgirl3d/zomboidmanager` and replaces the EXE in place. Settings under `%LocalAppData%\ZomboidManager\` are preserved.

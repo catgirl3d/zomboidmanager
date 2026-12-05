@@ -174,11 +174,6 @@ public partial class MainForm
         }
     }
 
-    private void OpenDiscordInvite()
-    {
-        OpenExternalUrl(DiscordInviteUrl);
-    }
-
     private void OpenExternalUrl(string url)
     {
         try

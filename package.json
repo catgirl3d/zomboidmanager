@@ -13,6 +13,6 @@
     "playwright-core": "^1.56.0"
   },
   "engines": {
-    "node": ">=21"
+    "node": ">=22"
   }
 }

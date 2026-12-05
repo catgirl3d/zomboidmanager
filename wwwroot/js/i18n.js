@@ -226,7 +226,7 @@
     "tools.steamcmd": "SteamCMD Update",
     "tools.steamcmdDesc": "Update the dedicated server via SteamCMD",
     "tools.discordEvents": "Discord Events",
-    "tools.discordEventsDesc": "Notify Discord on restarts and player joins",
+    "tools.discordEventsDesc": "Notify Discord about restarts and mod updates",
     "tools.adminCommands": "Admin Command Reference",
     "tools.adminCommandsDesc": "Build 42 admin commands with English/German search",
     "tools.logViewer": "Log Analyzer",
@@ -497,8 +497,6 @@
 
     "help.desc": "Zomboid Manager manages your Project Zomboid Dedicated Server: automated restarts, RCON control, and server tools — all in one place.",
     "help.updates": "Update",
-    "help.discord": "Discord",
-    "help.donate": "Donate",
     "help.footer": "Built for the Project Zomboid community",
 
     "settings.title": "Server connection & paths",
@@ -799,7 +797,7 @@
     "tools.steamcmd": "SteamCMD-Update",
     "tools.steamcmdDesc": "Dedicated Server über SteamCMD aktualisieren",
     "tools.discordEvents": "Discord-Events",
-    "tools.discordEventsDesc": "Discord bei Neustarts und Spieler-Joins benachrichtigen",
+    "tools.discordEventsDesc": "Über Neustarts und Mod-Updates in Discord benachrichtigen",
     "tools.adminCommands": "Admin-Befehlsreferenz",
     "tools.adminCommandsDesc": "Build-42-Adminbefehle mit DE/EN-Suche",
     "tools.logViewer": "Log-Analyzer",
@@ -1036,8 +1034,6 @@
 
     "help.desc": "Zomboid Manager steuert deinen Project-Zomboid-Dedicated-Server: automatische Neustarts, RCON und Server-Tools — alles an einem Ort.",
     "help.updates": "Update",
-    "help.discord": "Discord",
-    "help.donate": "Spenden",
     "help.footer": "Für die Project-Zomboid-Community",
 
     "settings.title": "Serververbindung & Pfade",

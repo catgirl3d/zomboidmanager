@@ -10,9 +10,6 @@ public partial class MainForm : Form
 {
     public static readonly string CurrentVersion = ResolveAppVersion();
 
-    private const string DiscordInviteUrl = "https://discord.gg/2YJTzATKGn";
-    private const string DonateUrl = "https://linktr.ee/vusco";
-
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
@@ -389,10 +386,6 @@ public partial class MainForm : Form
                     _ = CheckForUpdatesAsync();
                     break;
 
-                case "open_discord":
-                    OpenDiscordInvite();
-                    break;
-
                 case "browse_ini_file":
                     BrowseIniFile();
                     break;
@@ -459,10 +452,6 @@ public partial class MainForm : Form
 
                 case "cancel_add_mod":
                     HandleCancelAddMod();
-                    break;
-
-                case "open_donate":
-                    OpenExternalUrl(DonateUrl);
                     break;
 
                 case "open_url":

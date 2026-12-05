@@ -54,7 +54,7 @@ dotnet test ZomboidManager.Tests/ZomboidManager.Tests.csproj
 
 ### JavaScript tests
 
-The WebView UI has Node-based unit and browser characterization tests. They require Node.js 21+ and use the installed Edge/Chrome through `playwright-core`; no browser download is needed.
+The WebView UI has Node-based unit and browser characterization tests. They require Node.js 22+ and use the installed Edge/Chrome through `playwright-core`; no browser download is needed.
 
 ```powershell
 npm install
