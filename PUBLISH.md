@@ -2,7 +2,7 @@
 
 No installer. **Distribute the EXE only** — the UI is embedded and settings live in AppData.
 
-- Repo: https://github.com/Vuscoo/zomboidmanager
+- Repo: https://github.com/catgirl3d/zomboidmanager
 - Settings: `%LocalAppData%\ZomboidManager\config.json`
 - UI cache: `%LocalAppData%\ZomboidManager\ui\`
 
@@ -50,7 +50,7 @@ The workflow:
 
 Re-running the workflow for the same version deletes and recreates that release and tag.
 
-> The workflow publishes to the repository it runs in. The in-app updater checks `Vuscoo/zomboidmanager`, so production releases must run there (or in the upstream repo after merging). A release created in a fork is not offered by the in-app updater.
+> The workflow publishes to the repository it runs in, and the in-app updater checks `catgirl3d/zomboidmanager`, so releases must run in this repository.
 
 ### 3. Verify
 
@@ -73,7 +73,7 @@ The updater only accepts versions greater than the current one (`Updates/AppUpda
 To stop offering a bad release:
 
 ```powershell
-gh release delete vX.Y.Z --yes --cleanup-tag --repo Vuscoo/zomboidmanager
+gh release delete vX.Y.Z --yes --cleanup-tag --repo catgirl3d/zomboidmanager
 ```
 
 This removes the release and its tag, so the updater no longer sees it. Clients that already updated stay on that version. Deleting a release and tag is destructive: confirm the exact version and repository before running the command.
@@ -114,7 +114,7 @@ Result: one self-contained `ZomboidManager.exe`. That file is enough for distrib
 Or:
 
 ```powershell
-gh release create vX.Y.Z "dist\ZomboidManager\ZomboidManager.exe" --title "Zomboid Manager vX.Y.Z" --notes-file CHANGELOG.md --repo Vuscoo/zomboidmanager
+gh release create vX.Y.Z "dist\ZomboidManager\ZomboidManager.exe" --title "Zomboid Manager vX.Y.Z" --notes-file CHANGELOG.md --repo catgirl3d/zomboidmanager
 ```
 
 ## Users

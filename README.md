@@ -10,13 +10,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Vuscoo/zomboidmanager/releases"><img src="https://img.shields.io/github/v/release/Vuscoo/zomboidmanager?label=Download&color=7c5cff" alt="Latest release" /></a>
+  <a href="https://github.com/catgirl3d/zomboidmanager/releases"><img src="https://img.shields.io/github/v/release/catgirl3d/zomboidmanager?label=Download&color=7c5cff" alt="Latest release" /></a>
   <a href="https://discord.gg/2YJTzATKGn"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord" /></a>
   <a href="https://linktr.ee/vusco"><img src="https://img.shields.io/badge/Donate-linktree-ff5e5b" alt="Donate" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Vuscoo/zomboidmanager/releases"><strong>Download latest EXE</strong></a>
+  <a href="https://github.com/catgirl3d/zomboidmanager/releases"><strong>Download latest EXE</strong></a>
   ·
   <a href="BUILD.md">Build from source</a>
   ·
@@ -79,7 +79,7 @@ https://github.com/user-attachments/assets/d56770f2-6d71-4295-ab10-fcc8029d1ee5
 - Bilingual UI (English & German)
 - Help & Info tab: version, in-app / startup update check, Discord, donate
 - Single-file distribution — settings live in `%LocalAppData%\ZomboidManager\`
-- Open source on this repository; official builds under [Releases](https://github.com/Vuscoo/zomboidmanager/releases)
+- Open source on this repository; official builds under [Releases](https://github.com/catgirl3d/zomboidmanager/releases)
 
 ---
 
@@ -104,7 +104,7 @@ Designed for localhost / LAN use. Many tools (players, whitelist, broadcasts, re
 
 ## How to use
 
-1. Download **`ZomboidManager.exe`** from [Releases](https://github.com/Vuscoo/zomboidmanager/releases)
+1. Download **`ZomboidManager.exe`** from [Releases](https://github.com/catgirl3d/zomboidmanager/releases)
 2. Run the EXE (no installer)
 3. Open **Settings** → set Server folder and RCON details. The startup `.bat` and Zomboid data folder are auto-detected from the server folder when possible (or pick them with Browse); leave the data folder empty for Auto mode
 4. Use **Server**, **Statistics**, **Restarts**, **Config**, **RCON**, and **Tools**
@@ -127,7 +127,7 @@ Real `config.json` with passwords / webhooks must never be committed.
 
 ## Changelog
 
-See **[CHANGELOG.md](CHANGELOG.md)** for the full version history (v1.1.0 and earlier).
+See **[CHANGELOG.md](CHANGELOG.md)** for the full version history (v1.1.1 and earlier).
 
 ---
 

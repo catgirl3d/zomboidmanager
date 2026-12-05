@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.1.1 (unreleased)
+## v1.1.1 — 2026-12-05
 
 ### New
 - **Mod Manager truth & add flow** — Workshop IDs are now resolved from installed `mod.info`/`workshop.txt` metadata instead of pairing the two `server.ini` lists by position. Paste a Workshop URL or ID to detect its Mod IDs, preview the result, and append only missing entries to `WorkshopItems=` and `Mods=`; SteamCMD downloads the item when it is not installed yet, and the INI gets a `.bak` backup. The server must be stopped for downloads and INI writes
