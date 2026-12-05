@@ -725,6 +725,9 @@
     line.className = `console-line${className ? ` ${className}` : ""}`;
 
     if (output.id === "server-console-output") {
+      if (String(text).startsWith(">")) {
+        line.classList.add("is-command");
+      }
       const time = document.createElement("span");
       time.className = "console-time";
       time.textContent = formatConsoleStamp();
@@ -1434,36 +1437,68 @@
 
     if (cpuSparkHistory.length < 2) return;
 
-    const padY = 4;
+    // The tile sets --tile-rgb (accent, or amber/red under load); fall back to the accent.
+    const rgb = getComputedStyle(canvas).getPropertyValue("--tile-rgb").trim() || "138, 92, 246";
+    const padY = 5;
     const min = 0;
     const max = 100;
-    const stepX = cssW / Math.max(1, CPU_SPARK_POINTS - 1);
+    const stepX = (cssW - padY) / Math.max(1, CPU_SPARK_POINTS - 1);
+    const points = cpuSparkHistory.map((v, i) => [
+      i * stepX,
+      cssH - padY - ((v - min) / (max - min)) * (cssH - padY * 2)
+    ]);
+    const tracePath = () => {
+      ctx.beginPath();
+      points.forEach(([x, y], i) => {
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+    };
 
-    ctx.beginPath();
-    cpuSparkHistory.forEach((v, i) => {
-      const x = i * stepX;
-      const y = cssH - padY - ((v - min) / (max - min)) * (cssH - padY * 2);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    const lastX = (cpuSparkHistory.length - 1) * stepX;
+    tracePath();
+    const [lastX, lastY] = points[points.length - 1];
     ctx.lineTo(lastX, cssH);
     ctx.lineTo(0, cssH);
     ctx.closePath();
-    ctx.fillStyle = "rgba(138, 92, 246, 0.12)";
+    const fill = ctx.createLinearGradient(0, 0, 0, cssH);
+    fill.addColorStop(0, `rgba(${rgb}, 0.32)`);
+    fill.addColorStop(1, `rgba(${rgb}, 0)`);
+    ctx.fillStyle = fill;
     ctx.fill();
 
-    ctx.beginPath();
-    cpuSparkHistory.forEach((v, i) => {
-      const x = i * stepX;
-      const y = cssH - padY - ((v - min) / (max - min)) * (cssH - padY * 2);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#8a5cf6";
+    tracePath();
+    ctx.strokeStyle = `rgb(${rgb})`;
     ctx.lineWidth = 2;
     ctx.lineJoin = "round";
+    ctx.lineCap = "round";
     ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(lastX, lastY, 3, 0, Math.PI * 2);
+    ctx.fillStyle = `rgb(${rgb})`;
+    ctx.fill();
+  }
+
+  /** Writes "<main><span class=dash-value-unit|sub>suffix</span>" so the suffix renders smaller. */
+  function setDashValue(id, main, suffix, suffixClass = "dash-value-unit") {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = main;
+    if (suffix) {
+      const small = document.createElement("span");
+      small.className = suffixClass;
+      small.textContent = suffix;
+      el.appendChild(small);
+    }
+  }
+
+  /** Tints a dashboard tile amber at 75% and red at 90%. */
+  function setDashTileLevel(tileId, pct) {
+    const tile = document.getElementById(tileId);
+    if (!tile) return;
+    const level = pct >= 90 ? "crit" : pct >= 75 ? "warn" : "";
+    if (level) tile.dataset.level = level;
+    else delete tile.dataset.level;
   }
 
   function applyHardwareStats(payload) {
@@ -1473,16 +1508,21 @@
       if (el) el.textContent = value;
     };
     setText("hw-cpu-name", hw.cpuName || "–");
-    setText("hw-ram-total", hw.ramTotalGb != null ? `${hw.ramTotalGb} GB total` : "–");
-    setText("hw-disk-total", hw.diskTotalGb != null ? `${hw.diskRoot || ""} ${hw.diskTotalGb} GB` : "–");
+    document.getElementById("hw-cpu-name")?.setAttribute("title", hw.cpuName || "");
+    setText("hw-ram-total", hw.ramTotalGb != null ? `${hw.ramUsedGb ?? "–"} / ${hw.ramTotalGb} GB` : "–");
+    setText("hw-disk-total", hw.diskTotalGb != null
+      ? `${hw.diskRoot ? `${hw.diskRoot}  ` : ""}${hw.diskUsedGb ?? "–"} / ${hw.diskTotalGb} GB`
+      : "–");
 
     const cpuPct = Number(hw.cpuUsage) || 0;
     const ramPct = hw.ramTotalBytes > 0 ? Math.round((hw.ramUsedBytes / hw.ramTotalBytes) * 100) : 0;
     const diskPct = hw.diskTotalBytes > 0 ? Math.round((hw.diskUsedBytes / hw.diskTotalBytes) * 100) : 0;
 
-    setText("hw-cpu-pct", `${cpuPct.toFixed(0)}%`);
-    setText("hw-ram-pct", `${hw.ramUsedGb ?? "–"} / ${hw.ramTotalGb ?? "–"} GB`);
-    setText("hw-disk-pct", `${diskPct}%`);
+    setDashValue("hw-cpu-pct", cpuPct.toFixed(0), "%");
+    if (hw.ramTotalBytes > 0) setDashValue("hw-ram-pct", String(ramPct), "%");
+    else setText("hw-ram-pct", "–");
+    if (hw.diskTotalBytes > 0) setDashValue("hw-disk-pct", String(diskPct), "%");
+    else setText("hw-disk-pct", "–");
 
     const setBar = (id, pct) => {
       const el = document.getElementById(id);
@@ -1490,14 +1530,30 @@
     };
     setBar("hw-ram-bar", ramPct);
     setBar("hw-disk-bar", diskPct);
+    setDashTileLevel("tile-cpu", cpuPct);
+    setDashTileLevel("tile-ram", ramPct);
+    setDashTileLevel("tile-disk", diskPct);
     drawCpuSparkline(cpuPct);
 
     const portsEl = document.getElementById("hw-ports");
     if (portsEl) {
       const ports = payload?.ports || [];
-      portsEl.textContent = ports.length
-        ? ports.map((p) => `${p.name}: ${p.value}`).join(" · ")
-        : "–";
+      portsEl.replaceChildren();
+      if (!ports.length) {
+        portsEl.textContent = "–";
+      }
+      for (const p of ports) {
+        const chip = document.createElement("span");
+        chip.className = "dash-port";
+        const name = document.createElement("span");
+        name.className = "dash-port-name";
+        name.textContent = p.name;
+        const value = document.createElement("span");
+        value.className = "dash-port-value";
+        value.textContent = p.value;
+        chip.append(name, value);
+        portsEl.appendChild(chip);
+      }
     }
   }
 
@@ -1517,6 +1573,10 @@
     }
   }
 
+  function setStatsLoading(loading) {
+    document.querySelector("#tab-stats .stats-board")?.classList.toggle("is-loading", loading);
+  }
+
   function setupStatsControls() {
     document.querySelectorAll("#stats-range [data-range]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1524,11 +1584,15 @@
         document.querySelectorAll("#stats-range [data-range]").forEach((other) => {
           other.classList.toggle("active", other === btn);
         });
+        setStatsLoading(true);
         requestStatsHistory();
       });
     });
 
-    document.getElementById("stats-refresh")?.addEventListener("click", requestStatsHistory);
+    document.getElementById("stats-refresh")?.addEventListener("click", () => {
+      setStatsLoading(true);
+      requestStatsHistory();
+    });
 
     document.getElementById("stats-save-settings")?.addEventListener("click", () => {
       sendToCSharp("save_stats_settings", {
@@ -1537,6 +1601,9 @@
         retentionDays: Number(document.getElementById("stats-retention")?.value) || 30
       });
     });
+
+    bindStatsChartInteractions("stats-players-chart");
+    bindStatsChartInteractions("stats-hw-chart");
 
     window.addEventListener("resize", () => {
       const tab = document.getElementById("tab-stats");
@@ -1564,11 +1631,30 @@
     return text;
   }
 
+  // Backend averages samples into buckets for the longer ranges (StatsHistoryStore.ResolveBucketMs).
+  const STATS_BUCKET_MS = { "7d": 15 * 60 * 1000, "30d": 60 * 60 * 1000 };
+  // Validated against the card surface (#241f35): CPU/RAM are categorical slots 1-2, players is the accent.
+  const STATS_COLORS = { players: "#8a5cf6", cpu: "#338ced", ram: "#e76624" };
+
+  function statsLocale() {
+    return currentUiLanguage() === "de" ? "de-DE" : "en-GB";
+  }
+
+  /** Splits minutes into a short [value, unit] pair: 4.5 min, 28 min, 2.5 h. */
+  function formatStatsDuration(minutes) {
+    const m = Math.max(0, Number(minutes) || 0);
+    if (m >= 120) return [(m / 60).toFixed(1), "h"];
+    if (m >= 10) return [String(Math.round(m)), "min"];
+    return [m.toFixed(1), "min"];
+  }
+
   function applyStatsHistory(payload) {
     window.__lastStatsPayload = payload;
     const samples = Array.isArray(payload.samples) ? payload.samples : [];
     const restarts = Array.isArray(payload.restarts) ? payload.restarts : [];
     const uptime = payload.uptime || {};
+    const range = payload.range || statsRange;
+    const bucketMs = STATS_BUCKET_MS[range] || 0;
 
     const intervalEl = document.getElementById("stats-interval");
     if (intervalEl && payload.intervalMinutes) {
@@ -1579,200 +1665,518 @@
       retentionEl.value = String(payload.retentionDays);
     }
 
-    const uptimeEl = document.getElementById("stats-uptime-pct");
-    const uptimeDetail = document.getElementById("stats-uptime-detail");
-    if (uptimeEl) {
-      uptimeEl.textContent = uptime.hasData ? `${Number(uptime.percent || 0).toFixed(1)}%` : "–";
+    const setText = (id, value) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = value;
+    };
+
+    const uptimePct = Math.max(0, Math.min(100, Number(uptime.percent || 0)));
+    if (uptime.hasData) {
+      setDashValue("stats-uptime-pct", uptimePct.toFixed(1), "%");
+    } else {
+      setText("stats-uptime-pct", "–");
     }
-    if (uptimeDetail) {
-      uptimeDetail.textContent = uptime.hasData
-        ? fillTemplate("stats.uptimeDetail", {
-            actual: Number(uptime.actualHours || 0).toFixed(1),
-            expected: Number(uptime.expectedHours || 0).toFixed(1)
-          })
-        : tr("stats.noData");
+    const uptimeBar = document.getElementById("stats-uptime-bar");
+    if (uptimeBar) uptimeBar.style.width = `${uptime.hasData ? uptimePct : 0}%`;
+    setText("stats-uptime-detail", uptime.hasData
+      ? fillTemplate("stats.uptimeDetail", {
+          actual: Number(uptime.actualHours || 0).toFixed(1),
+          expected: Number(uptime.expectedHours || 0).toFixed(1)
+        })
+      : tr("stats.noData"));
+
+    if (uptime.hasData) {
+      const [value, unit] = formatStatsDuration(uptime.unexpectedDowntimeMinutes);
+      setDashValue("stats-unexpected", value, ` ${unit}`);
+    } else {
+      setText("stats-unexpected", "–");
+    }
+    setText("stats-planned", uptime.hasData
+      ? fillTemplate("stats.planned", { minutes: Number(uptime.plannedDowntimeMinutes || 0).toFixed(1) })
+      : tr("stats.plannedEmpty"));
+
+    const playerValues = samples
+      .map((s) => (s.players == null ? null : Number(s.players)))
+      .filter((v) => v != null && Number.isFinite(v));
+    if (playerValues.length) {
+      const avg = playerValues.reduce((sum, v) => sum + v, 0) / playerValues.length;
+      const peak = Math.max(...playerValues);
+      setText("stats-players-avg", avg.toFixed(1));
+      setText("stats-players-peak", fillTemplate(bucketMs ? "stats.peakAveraged" : "stats.peak", { peak }));
+    } else {
+      setText("stats-players-avg", "–");
+      setText("stats-players-peak", tr("stats.peakEmpty"));
     }
 
-    const unexpectedEl = document.getElementById("stats-unexpected");
-    const plannedEl = document.getElementById("stats-planned");
-    if (unexpectedEl) {
-      unexpectedEl.textContent = uptime.hasData
-        ? `${Number(uptime.unexpectedDowntimeMinutes || 0).toFixed(1)} min`
-        : "–";
-    }
-    if (plannedEl) {
-      plannedEl.textContent = uptime.hasData
-        ? fillTemplate("stats.planned", {
-            minutes: Number(uptime.plannedDowntimeMinutes || 0).toFixed(1)
-          })
-        : "";
+    setText("stats-restart-count", String(restarts.length));
+    const breakdown = document.getElementById("stats-restart-breakdown");
+    if (breakdown) {
+      breakdown.replaceChildren();
+      // Fixed reason order so each reason keeps its place (and color) across ranges.
+      const counts = new Map(["scheduled", "manual", "mod-update", "crash-recovery"].map((r) => [r, 0]));
+      restarts.forEach((r) => counts.set(r.reason || "", (counts.get(r.reason || "") || 0) + 1));
+      for (const [reason, count] of counts) {
+        if (!count) counts.delete(reason);
+      }
+      if (!counts.size) {
+        const none = document.createElement("span");
+        none.className = "stats-kpi-sub";
+        none.textContent = tr("stats.noRestartsShort");
+        breakdown.appendChild(none);
+      }
+      for (const [reason, count] of counts) {
+        const chip = document.createElement("span");
+        chip.className = "stats-reason-chip";
+        chip.dataset.reason = reason;
+        const dot = document.createElement("i");
+        dot.className = "stats-reason-dot";
+        const label = document.createElement("span");
+        label.textContent = `${count} ${statsReasonLabel(reason)}`;
+        chip.append(dot, label);
+        breakdown.appendChild(chip);
+      }
     }
 
-    const countEl = document.getElementById("stats-sample-count");
-    if (countEl) {
-      countEl.textContent = String(payload.sampleCount ?? samples.length);
-    }
-    const diskEl = document.getElementById("stats-disk-latest");
-    if (diskEl) {
-      const last = samples.length ? samples[samples.length - 1] : null;
-      diskEl.textContent = last && last.diskFreeGb != null
-        ? fillTemplate("stats.diskLatest", { gb: last.diskFreeGb })
-        : "";
-    }
+    setText("stats-sample-count", Number(payload.sampleCount ?? samples.length).toLocaleString(statsLocale()));
+    const last = samples.length ? samples[samples.length - 1] : null;
+    setText("stats-disk-latest", last && last.diskFreeGb != null ? `${last.diskFreeGb} GB` : "–");
 
     const playerPoints = samples.map((s) => ({ t: s.t, y: s.players == null ? null : Number(s.players) }));
     const cpuPoints = samples.map((s) => ({ t: s.t, y: Number(s.cpu) }));
     const ramPoints = samples.map((s) => ({ t: s.t, y: Number(s.ram) }));
+    const hasChartData = [playerPoints, cpuPoints, ramPoints]
+      .some((pts) => pts.some((p) => p.y != null && Number.isFinite(p.y)));
+    document.getElementById("stats-charts")?.classList.toggle("is-empty", !hasChartData);
+    const minStepMs = bucketMs || Math.max(1, Number(payload.intervalMinutes) || 1) * 60 * 1000;
+    const chartOptions = { fromTs: payload.fromTs, toTs: payload.toTs, bucketMs, minStepMs };
 
     drawLineChart("stats-players-chart", "stats-players-empty", [
-      { label: tr("stats.players"), color: "#8a5cf6", points: playerPoints }
-    ], { fromTs: payload.fromTs, toTs: payload.toTs, yMin: 0 });
+      { label: tr("stats.players"), color: STATS_COLORS.players, points: playerPoints }
+    ], { ...chartOptions, integer: true });
 
     drawLineChart("stats-hw-chart", "stats-hw-empty", [
-      { label: tr("stats.cpu"), color: "#46c882", points: cpuPoints },
-      { label: tr("stats.ram"), color: "#f0b43c", points: ramPoints }
-    ], { fromTs: payload.fromTs, toTs: payload.toTs, yMin: 0, yMax: 100 });
+      { label: "CPU", color: STATS_COLORS.cpu, points: cpuPoints },
+      { label: "RAM", color: STATS_COLORS.ram, points: ramPoints }
+    ], { ...chartOptions, yMax: 100, unit: "%" });
 
-    const body = document.getElementById("stats-restart-body");
-    if (body) {
-      body.innerHTML = "";
-      if (!restarts.length) {
-        const row = document.createElement("tr");
-        const cell = document.createElement("td");
-        cell.colSpan = 2;
-        cell.className = "muted";
-        cell.textContent = tr("stats.noRestarts");
-        row.appendChild(cell);
-        body.appendChild(row);
-      } else {
-        restarts.forEach((item) => {
-          const row = document.createElement("tr");
-          const time = document.createElement("td");
-          time.textContent = item.at || formatStatsTime(item.t);
-          const reason = document.createElement("td");
-          const badge = document.createElement("span");
-          badge.className = `stats-reason ${item.reason || ""}`;
-          badge.textContent = statsReasonLabel(item.reason);
-          reason.appendChild(badge);
-          row.appendChild(time);
-          row.appendChild(reason);
-          body.appendChild(row);
-        });
-      }
+    renderStatsRestartList(restarts);
+  }
+
+  function renderStatsRestartList(restarts) {
+    const list = document.getElementById("stats-restart-body");
+    if (!list) return;
+    list.replaceChildren();
+    if (!restarts.length) {
+      const empty = document.createElement("li");
+      empty.className = "stats-restart-empty";
+      empty.textContent = tr("stats.noRestarts");
+      list.appendChild(empty);
+      return;
     }
+
+    const relative = typeof Intl.RelativeTimeFormat === "function"
+      ? new Intl.RelativeTimeFormat(statsLocale(), { numeric: "auto" })
+      : null;
+    restarts.forEach((item) => {
+      const row = document.createElement("li");
+      row.className = "stats-restart-item";
+      row.dataset.reason = item.reason || "";
+
+      const dot = document.createElement("i");
+      dot.className = "stats-reason-dot";
+      const reason = document.createElement("span");
+      reason.className = "stats-restart-reason";
+      reason.textContent = statsReasonLabel(item.reason);
+      const when = document.createElement("span");
+      when.className = "stats-restart-when";
+      const at = document.createElement("span");
+      at.className = "stats-restart-at";
+      at.textContent = item.at || formatStatsTime(item.t);
+      when.appendChild(at);
+      if (relative && Number(item.t)) {
+        const ago = document.createElement("span");
+        ago.className = "stats-restart-ago";
+        ago.textContent = formatRelativeTime(relative, Number(item.t));
+        when.appendChild(ago);
+      }
+      row.append(dot, reason, when);
+      list.appendChild(row);
+    });
+  }
+
+  function formatRelativeTime(rtf, ts) {
+    const diffMin = (ts - Date.now()) / 60000;
+    const abs = Math.abs(diffMin);
+    if (abs < 60) return rtf.format(Math.round(diffMin), "minute");
+    if (abs < 48 * 60) return rtf.format(Math.round(diffMin / 60), "hour");
+    return rtf.format(Math.round(diffMin / (24 * 60)), "day");
   }
 
   function formatStatsTime(ts) {
     if (!ts) return "–";
     try {
-      return new Date(Number(ts)).toLocaleString();
+      return new Date(Number(ts)).toLocaleString(statsLocale());
     } catch {
       return String(ts);
     }
   }
 
+  function niceStatsStep(rough) {
+    const pow = 10 ** Math.floor(Math.log10(rough));
+    const n = rough / pow;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * pow;
+  }
+
+  /** Ticks on round local-time boundaries; at most maxTicks across the span. */
+  function buildStatsTimeTicks(fromTs, toTs, maxTicks) {
+    const H = 3600 * 1000;
+    const D = 24 * H;
+    const span = Math.max(1, toTs - fromTs);
+    const steps = [H, 2 * H, 3 * H, 4 * H, 6 * H, 12 * H, D, 2 * D, 3 * D, 5 * D, 7 * D, 14 * D];
+    const step = steps.find((s) => span / s <= maxTicks) || steps[steps.length - 1];
+    const ticks = [];
+    const d = new Date(fromTs);
+    if (step < D) {
+      const stepH = step / H;
+      d.setMinutes(0, 0, 0);
+      while (d.getTime() < fromTs || d.getHours() % stepH !== 0) d.setHours(d.getHours() + 1);
+      for (; d.getTime() <= toTs; d.setHours(d.getHours() + stepH)) {
+        ticks.push({ t: d.getTime(), midnight: d.getHours() === 0 });
+      }
+    } else {
+      const stepD = step / D;
+      d.setHours(0, 0, 0, 0);
+      if (d.getTime() < fromTs) d.setDate(d.getDate() + 1);
+      for (; d.getTime() <= toTs; d.setDate(d.getDate() + stepD)) {
+        ticks.push({ t: d.getTime(), midnight: true });
+      }
+    }
+    return ticks;
+  }
+
+  function formatStatsTick(tick) {
+    const d = new Date(tick.t);
+    return tick.midnight
+      ? d.toLocaleDateString(statsLocale(), { day: "2-digit", month: "short" })
+      : d.toLocaleTimeString(statsLocale(), { hour: "2-digit", minute: "2-digit", hour12: false });
+  }
+
+  /** Breaks a series where the server was down, so downtime reads as a gap rather than a slope. */
+  function splitStatsSegments(points, minStepMs) {
+    if (points.length < 2) return points.length ? [points] : [];
+    const diffs = [];
+    for (let i = 1; i < points.length; i++) diffs.push(points[i].t - points[i - 1].t);
+    diffs.sort((a, b) => a - b);
+    const limit = Math.max(diffs[Math.floor(diffs.length / 2)], minStepMs) * 2.5;
+    const segments = [[points[0]]];
+    for (let i = 1; i < points.length; i++) {
+      if (points[i].t - points[i - 1].t > limit) segments.push([]);
+      segments[segments.length - 1].push(points[i]);
+    }
+    return segments;
+  }
+
+  function statsAlpha(hex, alpha) {
+    return `${hex}${Math.round(alpha * 255).toString(16).padStart(2, "0")}`;
+  }
+
+  function formatStatsValue(chart, value) {
+    return chart.unit ? `${Math.round(value)}${chart.unit}` : String(Math.round(value * 10) / 10);
+  }
+
   function drawLineChart(canvasId, emptyId, series, options) {
     const canvas = document.getElementById(canvasId);
     const empty = document.getElementById(emptyId);
-    if (!canvas) return;
+    if (!canvas || !canvas.getContext("2d")) return;
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const clean = series.map((s) => ({
+      ...s,
+      points: (s.points || []).filter((p) => p.y != null && Number.isFinite(p.y))
+    }));
+    const allPoints = clean.flatMap((s) => s.points);
+    empty?.classList.toggle("hidden", allPoints.length > 0);
+    hideStatsTooltip(canvas);
 
-    const allPoints = series.flatMap((s) => (s.points || []).filter((p) => p.y != null && !Number.isNaN(p.y)));
-    if (empty) {
-      empty.classList.toggle("hidden", allPoints.length > 0);
-    }
     if (!allPoints.length) {
-      const dpr = window.devicePixelRatio || 1;
-      const width = canvas.clientWidth || 900;
-      const height = canvas.clientHeight || 240;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, width, height);
+      canvas.__chart = null;
+      paintStatsChart(canvas, null);
       return;
     }
 
+    const times = [...new Set(allPoints.map((p) => p.t))].sort((a, b) => a - b);
+    const fromTs = options.fromTs || times[0];
+    const toTs = Math.max(options.toTs || times[times.length - 1], fromTs + 1);
+
+    let yMax = options.yMax;
+    let yStep;
+    if (yMax != null) {
+      yStep = yMax / 4;
+    } else {
+      const top = Math.max(...allPoints.map((p) => p.y), options.integer ? 4 : 1);
+      yStep = niceStatsStep(top / 4);
+      if (options.integer) yStep = Math.max(1, yStep);
+      yMax = Math.ceil((top * 1.05) / yStep) * yStep;
+    }
+
+    canvas.__chart = {
+      series: clean.map((s) => ({
+        ...s,
+        segments: splitStatsSegments(s.points, options.minStepMs || 0),
+        byTime: new Map(s.points.map((p) => [p.t, p.y]))
+      })),
+      times,
+      fromTs,
+      toTs,
+      yMax,
+      yStep,
+      unit: options.unit || "",
+      bucketMs: options.bucketMs || 0,
+      hoverIndex: null
+    };
+    paintStatsChart(canvas, null);
+  }
+
+  function paintStatsChart(canvas, hoverIndex) {
+    const ctx = canvas.getContext("2d");
     const dpr = window.devicePixelRatio || 1;
     const width = canvas.clientWidth || 900;
-    const height = canvas.clientHeight || 240;
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
+    const height = canvas.clientHeight || 200;
+    if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    const pad = { top: 16, right: 16, bottom: 28, left: 42 };
+    const chart = canvas.__chart;
+    if (!chart) return;
+    chart.hoverIndex = hoverIndex;
+
+    const rootStyle = getComputedStyle(document.documentElement);
+    const surface = rootStyle.getPropertyValue("--bg-card").trim() || "#241f35";
+    const ink = rootStyle.getPropertyValue("--text-secondary").trim() || "#9a94ac";
+    ctx.font = "11px \"Segoe UI\", sans-serif";
+    ctx.textBaseline = "middle";
+
+    const yTicks = [];
+    for (let v = 0; v <= chart.yMax + 1e-9; v += chart.yStep) yTicks.push(v);
+    const yLabel = (v) => (chart.unit ? `${Math.round(v)}${chart.unit}` : String(Math.round(v)));
+    const gutter = Math.ceil(Math.max(...yTicks.map((v) => ctx.measureText(yLabel(v)).width)));
+    const pad = { top: 10, right: 14, bottom: 26, left: gutter + 14 };
     const plotW = Math.max(10, width - pad.left - pad.right);
     const plotH = Math.max(10, height - pad.top - pad.bottom);
-    const fromTs = options.fromTs || allPoints[0].t;
-    const toTs = options.toTs || allPoints[allPoints.length - 1].t;
-    const span = Math.max(1, toTs - fromTs);
-    const yVals = allPoints.map((p) => p.y);
-    const yMin = options.yMin != null ? options.yMin : Math.min(...yVals);
-    let yMax = options.yMax != null ? options.yMax : Math.max(...yVals);
-    if (yMax <= yMin) yMax = yMin + 1;
+    const span = chart.toTs - chart.fromTs;
+    const xOf = (t) => pad.left + ((t - chart.fromTs) / span) * plotW;
+    const yOf = (y) => pad.top + (1 - y / chart.yMax) * plotH;
+    Object.assign(chart, { pad, plotW, plotH, width, height, xOf, yOf });
 
-    const xOf = (t) => pad.left + ((t - fromTs) / span) * plotW;
-    const yOf = (y) => pad.top + (1 - (y - yMin) / (yMax - yMin)) * plotH;
-
-    ctx.strokeStyle = "rgba(50, 44, 71, 0.95)";
-    ctx.lineWidth = 1;
-    ctx.fillStyle = "#9a94ac";
-    ctx.font = "11px Segoe UI, sans-serif";
-    const ticks = 4;
-    for (let i = 0; i <= ticks; i++) {
-      const y = pad.top + (plotH * i) / ticks;
+    // Recessive solid hairline grid; the baseline one step stronger.
+    yTicks.forEach((v) => {
+      const y = Math.round(yOf(v)) + 0.5;
+      ctx.strokeStyle = v === 0 ? "rgba(255, 255, 255, 0.16)" : "rgba(255, 255, 255, 0.06)";
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(pad.left, y);
       ctx.lineTo(width - pad.right, y);
       ctx.stroke();
-      const val = yMax - ((yMax - yMin) * i) / ticks;
-      ctx.fillText(String(Math.round(val * 10) / 10), 6, y + 4);
+      ctx.fillStyle = ink;
+      ctx.textAlign = "right";
+      ctx.fillText(yLabel(v), pad.left - 10, y);
+    });
+
+    const ticks = buildStatsTimeTicks(chart.fromTs, chart.toTs, Math.max(2, Math.floor(plotW / 86)));
+    ctx.textAlign = "center";
+    let lastRight = -Infinity;
+    ticks.forEach((tick) => {
+      const label = formatStatsTick(tick);
+      const w = ctx.measureText(label).width;
+      const x = Math.min(Math.max(xOf(tick.t), pad.left + w / 2), width - pad.right - w / 2);
+      if (x - w / 2 < lastRight + 10) return;
+      lastRight = x + w / 2;
+      ctx.fillStyle = ink;
+      ctx.fillText(label, x, height - pad.bottom / 2 + 2);
+    });
+
+    const baseY = yOf(0);
+    chart.series.forEach((set) => {
+      set.segments.forEach((seg) => {
+        if (seg.length === 1) {
+          ctx.beginPath();
+          ctx.arc(xOf(seg[0].t), yOf(seg[0].y), 2.5, 0, Math.PI * 2);
+          ctx.fillStyle = set.color;
+          ctx.fill();
+          return;
+        }
+        const trace = () => {
+          ctx.beginPath();
+          seg.forEach((p, i) => (i === 0 ? ctx.moveTo(xOf(p.t), yOf(p.y)) : ctx.lineTo(xOf(p.t), yOf(p.y))));
+        };
+        trace();
+        ctx.lineTo(xOf(seg[seg.length - 1].t), baseY);
+        ctx.lineTo(xOf(seg[0].t), baseY);
+        ctx.closePath();
+        const wash = ctx.createLinearGradient(0, pad.top, 0, baseY);
+        wash.addColorStop(0, statsAlpha(set.color, 0.2));
+        wash.addColorStop(1, statsAlpha(set.color, 0));
+        ctx.fillStyle = wash;
+        ctx.fill();
+
+        trace();
+        ctx.strokeStyle = set.color;
+        ctx.lineWidth = 2;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.stroke();
+      });
+    });
+
+    const drawMarker = (t, y, color) => {
+      ctx.beginPath();
+      ctx.arc(xOf(t), yOf(y), 6, 0, Math.PI * 2);
+      ctx.fillStyle = surface;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(xOf(t), yOf(y), 4, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    };
+
+    if (hoverIndex == null) {
+      chart.series.forEach((set) => {
+        const lastPoint = set.points[set.points.length - 1];
+        if (lastPoint) drawMarker(lastPoint.t, lastPoint.y, set.color);
+      });
+      return;
     }
 
-    ctx.fillText(formatChartTick(fromTs), pad.left, height - 8);
-    ctx.fillText(formatChartTick(toTs), width - pad.right - 70, height - 8);
-
-    series.forEach((set) => {
-      const pts = (set.points || []).filter((p) => p.y != null && !Number.isNaN(p.y));
-      if (!pts.length) return;
-      ctx.beginPath();
-      pts.forEach((p, i) => {
-        const x = xOf(p.t);
-        const y = yOf(p.y);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.lineTo(xOf(pts[pts.length - 1].t), pad.top + plotH);
-      ctx.lineTo(xOf(pts[0].t), pad.top + plotH);
-      ctx.closePath();
-      ctx.fillStyle = `${set.color}22`;
-      ctx.fill();
-
-      ctx.beginPath();
-      pts.forEach((p, i) => {
-        const x = xOf(p.t);
-        const y = yOf(p.y);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.strokeStyle = set.color;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+    const t = chart.times[hoverIndex];
+    const x = Math.round(xOf(t)) + 0.5;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, pad.top);
+    ctx.lineTo(x, baseY);
+    ctx.stroke();
+    chart.series.forEach((set) => {
+      const y = set.byTime.get(t);
+      if (y != null) drawMarker(t, y, set.color);
     });
   }
 
-  function formatChartTick(ts) {
-    try {
-      const d = new Date(Number(ts));
-      const sameDaySpan = statsRange === "24h";
-      return sameDaySpan
-        ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-        : d.toLocaleDateString([], { day: "2-digit", month: "2-digit" });
-    } catch {
-      return "";
+  function hideStatsTooltip(canvas) {
+    const tip = canvas.parentElement?.querySelector(".stats-tooltip");
+    if (tip) tip.hidden = true;
+  }
+
+  function showStatsHover(canvas, index) {
+    const chart = canvas.__chart;
+    if (!chart || index == null) {
+      if (chart && chart.hoverIndex != null) paintStatsChart(canvas, null);
+      hideStatsTooltip(canvas);
+      return;
     }
+    paintStatsChart(canvas, index);
+
+    const wrap = canvas.parentElement;
+    let tip = wrap.querySelector(".stats-tooltip");
+    if (!tip) {
+      tip = document.createElement("div");
+      tip.className = "stats-tooltip";
+      tip.setAttribute("role", "status");
+      wrap.appendChild(tip);
+    }
+    tip.replaceChildren();
+
+    const t = chart.times[index];
+    const locale = statsLocale();
+    const head = document.createElement("div");
+    head.className = "stats-tip-time";
+    const start = new Date(t).toLocaleString(locale, {
+      weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false
+    });
+    head.textContent = chart.bucketMs
+      ? `${start} – ${new Date(t + chart.bucketMs).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hour12: false })}`
+      : start;
+    tip.appendChild(head);
+
+    chart.series.forEach((set) => {
+      const y = set.byTime.get(t);
+      if (y == null) return;
+      const row = document.createElement("div");
+      row.className = "stats-tip-row";
+      const key = document.createElement("i");
+      key.className = "stats-tip-key";
+      key.style.background = set.color;
+      const value = document.createElement("strong");
+      value.textContent = formatStatsValue(chart, y);
+      const name = document.createElement("span");
+      name.textContent = set.label;
+      row.append(key, value, name);
+      tip.appendChild(row);
+    });
+
+    tip.hidden = false;
+    const x = chart.xOf(t);
+    const tipW = tip.offsetWidth;
+    const left = x + 14 + tipW > chart.width ? x - 14 - tipW : x + 14;
+    tip.style.left = `${Math.max(0, left)}px`;
+    tip.style.top = `${chart.pad.top}px`;
+  }
+
+  function nearestStatsIndex(chart, offsetX) {
+    const t = chart.fromTs + ((offsetX - chart.pad.left) / chart.plotW) * (chart.toTs - chart.fromTs);
+    const times = chart.times;
+    let lo = 0;
+    let hi = times.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (times[mid] < t) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo > 0 && Math.abs(times[lo - 1] - t) <= Math.abs(times[lo] - t) ? lo - 1 : lo;
+  }
+
+  /** Bound once per canvas; handlers read the latest chart state stored on the canvas. */
+  function bindStatsChartInteractions(canvasId) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas || canvas.__statsBound) return;
+    canvas.__statsBound = true;
+
+    canvas.addEventListener("pointermove", (event) => {
+      const chart = canvas.__chart;
+      if (!chart || !chart.pad) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      if (x < chart.pad.left - 8 || x > chart.width - chart.pad.right + 8) {
+        showStatsHover(canvas, null);
+        return;
+      }
+      showStatsHover(canvas, nearestStatsIndex(chart, x));
+    });
+    canvas.addEventListener("pointerleave", () => showStatsHover(canvas, null));
+    canvas.addEventListener("blur", () => showStatsHover(canvas, null));
+    canvas.addEventListener("focus", () => {
+      const chart = canvas.__chart;
+      if (chart) showStatsHover(canvas, chart.times.length - 1);
+    });
+    canvas.addEventListener("keydown", (event) => {
+      const chart = canvas.__chart;
+      if (!chart) return;
+      const lastIndex = chart.times.length - 1;
+      const current = chart.hoverIndex ?? lastIndex;
+      const jump = Math.max(1, Math.round(chart.times.length / 24));
+      const next = {
+        ArrowLeft: current - 1,
+        ArrowRight: current + 1,
+        PageUp: current - jump,
+        PageDown: current + jump,
+        Home: 0,
+        End: lastIndex
+      }[event.key];
+      if (next == null) return;
+      event.preventDefault();
+      showStatsHover(canvas, Math.max(0, Math.min(lastIndex, next)));
+    });
   }
 
   function hideToolsPanels() {
@@ -3978,7 +4382,7 @@
     if (playersCountEl) {
       const countLabel = Number.isFinite(count) ? String(count) : "0";
       const maxLabel = Number.isFinite(max) && max > 0 ? String(max) : "–";
-      playersCountEl.textContent = `${countLabel} / ${maxLabel}`;
+      setDashValue("server-players-count", countLabel, ` / ${maxLabel}`, "dash-value-sub");
     }
     if (playersBar) {
       const pct = Number.isFinite(max) && max > 0 && Number.isFinite(count)
@@ -4528,7 +4932,13 @@
   }
 
   function handleCSharpStatsHistory(message) {
-    applyStatsHistory(message.payload || {});
+    const payload = message.payload || {};
+    // A slow response for a range the user already left must not overwrite the current one.
+    if (payload.range && payload.range !== statsRange) {
+      return;
+    }
+    setStatsLoading(false);
+    applyStatsHistory(payload);
     return;
   }
 

@@ -77,6 +77,7 @@
     "stats.samples": "Samples",
     "stats.uptimeDetail": "{actual}h running of {expected}h tracked",
     "stats.planned": "Planned downtime: {minutes} min",
+    "stats.plannedEmpty": "Planned downtime: –",
     "stats.diskLatest": "Disk free (latest): {gb} GB",
     "stats.noData": "No data in this range yet",
     "stats.playersChart": "Players over time",
@@ -100,6 +101,13 @@
     "stats.save": "Save collection settings",
     "stats.refresh": "Refresh",
     "stats.saved": "Collection settings saved.",
+    "stats.avgPlayers": "Average players",
+    "stats.peak": "Peak: {peak}",
+    "stats.peakAveraged": "Peak ≈ {peak} (averaged)",
+    "stats.peakEmpty": "Peak: –",
+    "stats.restartsCount": "Restarts",
+    "stats.noRestartsShort": "None in this range",
+    "stats.diskFree": "Disk free",
 
     "restarts.title": "Automatic Restarts",
     "restarts.hint": "Select the hours (on the hour) when the server should restart automatically.",
@@ -497,7 +505,6 @@
 
     "help.desc": "Zomboid Manager manages your Project Zomboid Dedicated Server: automated restarts, RCON control, and server tools — all in one place.",
     "help.updates": "Update",
-    "help.footer": "Built for the Project Zomboid community",
 
     "settings.title": "Server connection & paths",
     "settings.langTitle": "Language",
@@ -648,6 +655,7 @@
     "stats.samples": "Messpunkte",
     "stats.uptimeDetail": "{actual}h laufend von {expected}h erfasst",
     "stats.planned": "Geplante Auszeit: {minutes} Min.",
+    "stats.plannedEmpty": "Geplante Auszeit: –",
     "stats.diskLatest": "Freier Speicher (aktuell): {gb} GB",
     "stats.noData": "Noch keine Daten in diesem Zeitraum",
     "stats.playersChart": "Spieler im Zeitverlauf",
@@ -671,6 +679,13 @@
     "stats.save": "Erfassung speichern",
     "stats.refresh": "Aktualisieren",
     "stats.saved": "Erfassungseinstellungen gespeichert.",
+    "stats.avgPlayers": "Spieler im Schnitt",
+    "stats.peak": "Spitze: {peak}",
+    "stats.peakAveraged": "Spitze ≈ {peak} (gemittelt)",
+    "stats.peakEmpty": "Spitze: –",
+    "stats.restartsCount": "Neustarts",
+    "stats.noRestartsShort": "Keine in diesem Zeitraum",
+    "stats.diskFree": "Freier Speicher",
 
     "restarts.title": "Automatische Neustarts",
     "restarts.hint": "Wähle die Stunden (zur vollen Stunde), zu denen der Server automatisch neu starten soll.",
@@ -1034,7 +1049,6 @@
 
     "help.desc": "Zomboid Manager steuert deinen Project-Zomboid-Dedicated-Server: automatische Neustarts, RCON und Server-Tools — alles an einem Ort.",
     "help.updates": "Update",
-    "help.footer": "Für die Project-Zomboid-Community",
 
     "settings.title": "Serververbindung & Pfade",
     "settings.langTitle": "Sprache / Language",
