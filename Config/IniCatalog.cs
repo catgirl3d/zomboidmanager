@@ -8,106 +8,106 @@ public static class IniCatalog
 {
     public sealed record Meta(string DisplayName, string Category, string InputType = "text", int Order = 100);
 
-    private sealed record Entry(string En, string De, string CategoryKey, string InputType, int Order);
+    private sealed record Entry(string En, string De, string Uk, string CategoryKey, string InputType, int Order);
 
-    private sealed record Category(string Key, string En, string De);
+    private sealed record Category(string Key, string En, string De, string Uk);
 
     private static readonly Category[] Categories =
     [
-        new("mods", "Mods & Workshop", "Mods & Workshop"),
-        new("general", "General", "Allgemein"),
-        new("network", "Network", "Netzwerk"),
-        new("security", "Security", "Sicherheit"),
-        new("players", "Players", "Spieler"),
-        new("combat", "Combat & PvP", "Kampf & PvP"),
-        new("chat", "Chat", "Chat"),
-        new("world", "World & Spawn", "Welt & Spawn"),
-        new("steam", "Steam", "Steam"),
-        new("performance", "Performance", "Leistung"),
-        new("other", "Other", "Sonstiges")
+        new("mods", "Mods & Workshop", "Mods & Workshop", "Моди та Workshop"),
+        new("general", "General", "Allgemein", "Загальні"),
+        new("network", "Network", "Netzwerk", "Мережа"),
+        new("security", "Security", "Sicherheit", "Безпека"),
+        new("players", "Players", "Spieler", "Гравці"),
+        new("combat", "Combat & PvP", "Kampf & PvP", "Бій і PvP"),
+        new("chat", "Chat", "Chat", "Чат"),
+        new("world", "World & Spawn", "Welt & Spawn", "Світ і спавн"),
+        new("steam", "Steam", "Steam", "Steam"),
+        new("performance", "Performance", "Leistung", "Продуктивність"),
+        new("other", "Other", "Sonstiges", "Інше")
     ];
 
     private static readonly Dictionary<string, Entry> Map = new(StringComparer.OrdinalIgnoreCase)
     {
         // General / server
-        ["PublicName"] = new("Public server name", "Öffentlicher Servername", "general", "text", 10),
-        ["PublicDescription"] = new("Server description", "Serverbeschreibung", "general", "text", 20),
-        ["Open"] = new("Server listed publicly", "Server ist öffentlich gelistet", "general", "checkbox", 30),
-        ["PauseEmpty"] = new("Pause world when empty", "Spielwelt pausiert ohne Spieler", "general", "checkbox", 40),
-        ["SaveWorldEveryMinutes"] = new("Save world every X minutes", "Welt speichern alle X Minuten", "general", "number", 50),
-        ["ServerWelcomeMessage"] = new("Welcome message", "Willkommensnachricht", "general", "text", 60),
-        ["ResetID"] = new("Reset ID (world reset identifier)", "Reset-ID (Welt-Reset Kennung)", "general", "number", 70),
-        ["ServerPlayerID"] = new("Server player ID", "Server-Spieler-ID", "general", "number", 80),
+        ["PublicName"] = new("Public server name", "Öffentlicher Servername", "Публічна назва сервера", "general", "text", 10),
+        ["PublicDescription"] = new("Server description", "Serverbeschreibung", "Опис сервера", "general", "text", 20),
+        ["Open"] = new("Server listed publicly", "Server ist öffentlich gelistet", "Сервер доступний у публічному списку", "general", "checkbox", 30),
+        ["PauseEmpty"] = new("Pause world when empty", "Spielwelt pausiert ohne Spieler", "Призупиняти світ, коли немає гравців", "general", "checkbox", 40),
+        ["SaveWorldEveryMinutes"] = new("Save world every X minutes", "Welt speichern alle X Minuten", "Зберігати світ кожні X хвилин", "general", "number", 50),
+        ["ServerWelcomeMessage"] = new("Welcome message", "Willkommensnachricht", "Привітальне повідомлення", "general", "text", 60),
+        ["ResetID"] = new("Reset ID (world reset identifier)", "Reset-ID (Welt-Reset Kennung)", "ID скидання (ідентифікатор скидання світу)", "general", "number", 70),
+        ["ServerPlayerID"] = new("Server player ID", "Server-Spieler-ID", "ID гравця сервера", "general", "number", 80),
 
         // Network
-        ["DefaultPort"] = new("Default port (UDP)", "Standard-Port (UDP)", "network", "number", 10),
-        ["UDPPort"] = new("UDP port", "UDP-Port", "network", "number", 20),
-        ["SteamPort1"] = new("Steam port 1", "Steam Port 1", "network", "number", 30),
-        ["SteamPort2"] = new("Steam port 2", "Steam Port 2", "network", "number", 40),
-        ["MaxPlayers"] = new("Maximum players", "Maximale Spieleranzahl", "players", "number", 10),
-        ["MaxAccountsPerUser"] = new("Max accounts per Steam user", "Max. Accounts pro Steam-User", "players", "number", 20),
-        ["PingLimit"] = new("Ping limit (ms)", "Ping-Limit (ms)", "network", "number", 50),
-        ["UPnP"] = new("Enable UPnP", "UPnP aktivieren", "network", "checkbox", 60),
+        ["DefaultPort"] = new("Default port (UDP)", "Standard-Port (UDP)", "Порт за замовчуванням (UDP)", "network", "number", 10),
+        ["UDPPort"] = new("UDP port", "UDP-Port", "Порт UDP", "network", "number", 20),
+        ["SteamPort1"] = new("Steam port 1", "Steam Port 1", "Порт Steam 1", "network", "number", 30),
+        ["SteamPort2"] = new("Steam port 2", "Steam Port 2", "Порт Steam 2", "network", "number", 40),
+        ["MaxPlayers"] = new("Maximum players", "Maximale Spieleranzahl", "Максимальна кількість гравців", "players", "number", 10),
+        ["MaxAccountsPerUser"] = new("Max accounts per Steam user", "Max. Accounts pro Steam-User", "Максимум облікових записів на користувача Steam", "players", "number", 20),
+        ["PingLimit"] = new("Ping limit (ms)", "Ping-Limit (ms)", "Ліміт пінгу (мс)", "network", "number", 50),
+        ["UPnP"] = new("Enable UPnP", "UPnP aktivieren", "Увімкнути UPnP", "network", "checkbox", 60),
 
         // Security / RCON
-        ["Password"] = new("Server password", "Server-Passwort", "security", "password", 10),
-        ["PasswordRequired"] = new("Password required", "Passwort erforderlich", "security", "checkbox", 15),
-        ["RCONPort"] = new("RCON port", "RCON-Port", "security", "number", 20),
-        ["RCONPassword"] = new("RCON password", "RCON-Passwort", "security", "password", 30),
-        ["DoLuaChecksum"] = new("Verify Lua checksum", "Lua-Checksum prüfen", "security", "checkbox", 40),
-        ["DenyLoginOnOverloadedServer"] = new("Deny login when overloaded", "Login bei Überlastung ablehnen", "security", "checkbox", 50),
-        ["KickFastPlayers"] = new("Kick fast players", "Zu schnelle Spieler kicken", "security", "checkbox", 60),
-        ["AntiCheatProtectionType"] = new("Anti-cheat protection type", "Anti-Cheat Schutztyp", "security", "number", 70),
-        ["AntiCheatProtectionType2"] = new("Anti-cheat protection type 2", "Anti-Cheat Schutztyp 2", "security", "number", 71),
-        ["AntiCheatProtectionType3"] = new("Anti-cheat protection type 3", "Anti-Cheat Schutztyp 3", "security", "number", 72),
+        ["Password"] = new("Server password", "Server-Passwort", "Пароль сервера", "security", "password", 10),
+        ["PasswordRequired"] = new("Password required", "Passwort erforderlich", "Потрібен пароль", "security", "checkbox", 15),
+        ["RCONPort"] = new("RCON port", "RCON-Port", "Порт RCON", "security", "number", 20),
+        ["RCONPassword"] = new("RCON password", "RCON-Passwort", "Пароль RCON", "security", "password", 30),
+        ["DoLuaChecksum"] = new("Verify Lua checksum", "Lua-Checksum prüfen", "Перевіряти контрольну суму Lua", "security", "checkbox", 40),
+        ["DenyLoginOnOverloadedServer"] = new("Deny login when overloaded", "Login bei Überlastung ablehnen", "Забороняти вхід при перевантаженні", "security", "checkbox", 50),
+        ["KickFastPlayers"] = new("Kick fast players", "Zu schnelle Spieler kicken", "Кікати гравців, які рухаються надто швидко", "security", "checkbox", 60),
+        ["AntiCheatProtectionType"] = new("Anti-cheat protection type", "Anti-Cheat Schutztyp", "Тип захисту від читів", "security", "number", 70),
+        ["AntiCheatProtectionType2"] = new("Anti-cheat protection type 2", "Anti-Cheat Schutztyp 2", "Тип захисту від читів 2", "security", "number", 71),
+        ["AntiCheatProtectionType3"] = new("Anti-cheat protection type 3", "Anti-Cheat Schutztyp 3", "Тип захисту від читів 3", "security", "number", 72),
 
         // PvP / chat
-        ["PVP"] = new("PvP enabled", "PvP aktiviert", "combat", "checkbox", 10),
-        ["PVPLogToChat"] = new("PvP log to chat", "PvP-Log in den Chat", "combat", "checkbox", 20),
-        ["PVPLogToFile"] = new("PvP log to file", "PvP-Log in Datei", "combat", "checkbox", 30),
-        ["SafetySystem"] = new("Safety system (PvP protection)", "Sicherheitssystem (PvP-Schutz)", "combat", "checkbox", 40),
-        ["ShowSafety"] = new("Show safety status", "Sicherheitsstatus anzeigen", "combat", "checkbox", 50),
-        ["SafetyToggleTimer"] = new("Safety toggle time (sec.)", "Sicherheits-Umschaltzeit (Sek.)", "combat", "number", 60),
-        ["SafetyCooldownTimer"] = new("Safety cooldown (sec.)", "Sicherheits-Abklingzeit (Sek.)", "combat", "number", 70),
-        ["SafetyDisconnectDelay"] = new("Safety disconnect delay", "Sicherheits-Disconnect-Verzögerung", "combat", "number", 80),
-        ["GlobalChat"] = new("Global chat", "Globaler Chat", "chat", "checkbox", 10),
-        ["ChatStreams"] = new("Chat streams", "Chat-Kanäle", "chat", "text", 20),
-        ["DiscordEnable"] = new("Discord integration", "Discord-Integration", "chat", "checkbox", 30),
-        ["DiscordToken"] = new("Discord bot token", "Discord Bot-Token", "chat", "password", 40),
-        ["DiscordChannel"] = new("Discord channel", "Discord Kanal", "chat", "text", 50),
+        ["PVP"] = new("PvP enabled", "PvP aktiviert", "PvP увімкнено", "combat", "checkbox", 10),
+        ["PVPLogToChat"] = new("PvP log to chat", "PvP-Log in den Chat", "Лог PvP у чаті", "combat", "checkbox", 20),
+        ["PVPLogToFile"] = new("PvP log to file", "PvP-Log in Datei", "Записувати лог PvP у файл", "combat", "checkbox", 30),
+        ["SafetySystem"] = new("Safety system (PvP protection)", "Sicherheitssystem (PvP-Schutz)", "Система безпеки (захист від PvP)", "combat", "checkbox", 40),
+        ["ShowSafety"] = new("Show safety status", "Sicherheitsstatus anzeigen", "Показувати статус безпеки", "combat", "checkbox", 50),
+        ["SafetyToggleTimer"] = new("Safety toggle time (sec.)", "Sicherheits-Umschaltzeit (Sek.)", "Час перемикання безпеки (с)", "combat", "number", 60),
+        ["SafetyCooldownTimer"] = new("Safety cooldown (sec.)", "Sicherheits-Abklingzeit (Sek.)", "Затримка перемикання безпеки (с)", "combat", "number", 70),
+        ["SafetyDisconnectDelay"] = new("Safety disconnect delay", "Sicherheits-Disconnect-Verzögerung", "Затримка зняття захисту після від’єднання гравця", "combat", "number", 80),
+        ["GlobalChat"] = new("Global chat", "Globaler Chat", "Глобальний чат", "chat", "checkbox", 10),
+        ["ChatStreams"] = new("Chat streams", "Chat-Kanäle", "Канали чату", "chat", "text", 20),
+        ["DiscordEnable"] = new("Discord integration", "Discord-Integration", "Інтеграція з Discord", "chat", "checkbox", 30),
+        ["DiscordToken"] = new("Discord bot token", "Discord Bot-Token", "Токен бота Discord", "chat", "password", 40),
+        ["DiscordChannel"] = new("Discord channel", "Discord Kanal", "Канал Discord", "chat", "text", 50),
 
         // Player display
-        ["DisplayUserName"] = new("Show player names", "Spielernamen anzeigen", "players", "checkbox", 30),
-        ["ShowFirstAndLastName"] = new("Show first and last names", "Vor- und Nachnamen anzeigen", "players", "checkbox", 40),
-        ["UsernameDisguises"] = new("Allow name disguises", "Namens-Verkleidungen erlauben", "players", "checkbox", 50),
-        ["HideDisguisedUserName"] = new("Hide disguised names", "Verkleidete Namen verstecken", "players", "checkbox", 60),
-        ["MouseOverToSeeDisplayName"] = new("Show names on mouse over", "Anzeigenamen bei Mauszeigerkontakt anzeigen", "players", "checkbox", 70),
+        ["DisplayUserName"] = new("Show player names", "Spielernamen anzeigen", "Показувати імена гравців", "players", "checkbox", 30),
+        ["ShowFirstAndLastName"] = new("Show first and last names", "Vor- und Nachnamen anzeigen", "Показувати імена та прізвища", "players", "checkbox", 40),
+        ["UsernameDisguises"] = new("Allow name disguises", "Namens-Verkleidungen erlauben", "Дозволити маскувати імена", "players", "checkbox", 50),
+        ["HideDisguisedUserName"] = new("Hide disguised names", "Verkleidete Namen verstecken", "Приховувати замасковані імена", "players", "checkbox", 60),
+        ["MouseOverToSeeDisplayName"] = new("Show names on mouse over", "Anzeigenamen bei Mauszeigerkontakt anzeigen", "Показувати імена при наведенні курсора", "players", "checkbox", 70),
 
         // Spawn / map
-        ["Map"] = new("Maps", "Karten / Maps", "world", "text", 10),
-        ["SpawnPoint"] = new("Spawn point (x,y,z)", "Spawn-Punkt (x,y,z)", "world", "text", 20),
-        ["SpawnItems"] = new("Spawn items", "Spawn-Gegenstände", "world", "text", 30),
-        ["PlayerRespawnWithSelf"] = new("Respawn at own corpse", "Respawn bei eigener Leiche", "world", "checkbox", 40),
-        ["PlayerRespawnWithOther"] = new("Respawn at another corpse", "Respawn bei fremder Leiche", "world", "checkbox", 50),
-        ["HoursForLootRespawn"] = new("Hours until loot respawn", "Stunden bis Loot-Respawn", "world", "number", 60),
-        ["MaxItemsForLootRespawn"] = new("Max items for loot respawn", "Max. Items für Loot-Respawn", "world", "number", 70),
-        ["ConstructionPreventsLootRespawn"] = new("Construction prevents loot respawn", "Bauten verhindern Loot-Respawn", "world", "checkbox", 80),
+        ["Map"] = new("Maps", "Karten / Maps", "Карти", "world", "text", 10),
+        ["SpawnPoint"] = new("Spawn point (x,y,z)", "Spawn-Punkt (x,y,z)", "Точка спавну (x,y,z)", "world", "text", 20),
+        ["SpawnItems"] = new("Spawn items", "Spawn-Gegenstände", "Предмети при спавні", "world", "text", 30),
+        ["PlayerRespawnWithSelf"] = new("Respawn at own corpse", "Respawn bei eigener Leiche", "Відродження біля власного трупа", "world", "checkbox", 40),
+        ["PlayerRespawnWithOther"] = new("Respawn at another corpse", "Respawn bei fremder Leiche", "Відродження біля іншого трупа", "world", "checkbox", 50),
+        ["HoursForLootRespawn"] = new("Hours until loot respawn", "Stunden bis Loot-Respawn", "Години до повторної появи луту", "world", "number", 60),
+        ["MaxItemsForLootRespawn"] = new("Max items for loot respawn", "Max. Items für Loot-Respawn", "Максимум предметів для повторної появи луту", "world", "number", 70),
+        ["ConstructionPreventsLootRespawn"] = new("Construction prevents loot respawn", "Bauten verhindern Loot-Respawn", "Будівництво перешкоджає повторній появі луту", "world", "checkbox", 80),
 
-        ["WorkshopItems"] = new("Workshop IDs (Steam)", "Workshop-IDs (Steam)", "mods", "modlist", 10),
-        ["Mods"] = new("Mod IDs (game)", "Mod-IDs (Spiel)", "mods", "modlist", 20),
+        ["WorkshopItems"] = new("Workshop IDs (Steam)", "Workshop-IDs (Steam)", "Workshop ID (Steam)", "mods", "modlist", 10),
+        ["Mods"] = new("Mod IDs (game)", "Mod-IDs (Spiel)", "ID модів (гра)", "mods", "modlist", 20),
 
         // Steam
-        ["SteamScoreboard"] = new("Steam scoreboard", "Steam Scoreboard", "steam", "checkbox", 10),
-        ["SteamVAC"] = new("Steam VAC", "Steam VAC", "steam", "checkbox", 20),
+        ["SteamScoreboard"] = new("Steam scoreboard", "Steam Scoreboard", "Табло Steam", "steam", "checkbox", 10),
+        ["SteamVAC"] = new("Steam VAC", "Steam VAC", "Steam VAC", "steam", "checkbox", 20),
 
         // Performance
-        ["FastForwardMultiplier"] = new("Fast-forward multiplier", "Zeitraffer-Multiplikator", "performance", "number", 20),
-        ["NightLengthModifier"] = new("Night length modifier", "Nachtlänge-Modifikator", "performance", "number", 30),
+        ["FastForwardMultiplier"] = new("Fast-forward multiplier", "Zeitraffer-Multiplikator", "Множник прискорення часу", "performance", "number", 20),
+        ["NightLengthModifier"] = new("Night length modifier", "Nachtlänge-Modifikator", "Модифікатор тривалості ночі", "performance", "number", 30),
 
         // Combat-related mods that may appear in server.ini
-        ["MultiHitZombies"] = new("Multiple hits on zombies", "Mehrfachtreffer bei Zombies", "combat", "checkbox", 5),
-        ["AttackBlockMovements"] = new("Attacks block movement", "Angriff blockiert Bewegung", "combat", "checkbox", 6),
-        ["MeleeHitReaction"] = new("Melee hit reaction", "Nahkampf-Trefferreaktion", "combat", "text", 7)
+        ["MultiHitZombies"] = new("Multiple hits on zombies", "Mehrfachtreffer bei Zombies", "Декілька ударів по зомбі", "combat", "checkbox", 5),
+        ["AttackBlockMovements"] = new("Attacks block movement", "Angriff blockiert Bewegung", "Атаки блокують рух", "combat", "checkbox", 6),
+        ["MeleeHitReaction"] = new("Melee hit reaction", "Nahkampf-Trefferreaktion", "Реакція на удар у ближньому бою", "combat", "text", 7)
     };
 
     public static IReadOnlyCollection<string> KnownKeys => Map.Keys;
@@ -118,7 +118,7 @@ public static class IniCatalog
         if (Map.TryGetValue(key, out Entry? entry))
         {
             return new Meta(
-                lang == "de" ? entry.De : entry.En,
+                lang == "de" ? entry.De : lang == "uk" ? entry.Uk : entry.En,
                 CategoryName(entry.CategoryKey, lang),
                 entry.InputType,
                 entry.Order);
@@ -189,7 +189,7 @@ public static class IniCatalog
         for (int index = 0; index < Categories.Length; index++)
         {
             Category candidate = Categories[index];
-            string name = lang == "de" ? candidate.De : candidate.En;
+            string name = lang == "de" ? candidate.De : lang == "uk" ? candidate.Uk : candidate.En;
             if (string.Equals(name, category, StringComparison.OrdinalIgnoreCase))
                 return index;
         }
@@ -219,9 +219,9 @@ public static class IniCatalog
         foreach (Category category in Categories)
         {
             if (string.Equals(category.Key, key, StringComparison.OrdinalIgnoreCase))
-                return lang == "de" ? category.De : category.En;
+                return lang == "de" ? category.De : lang == "uk" ? category.Uk : category.En;
         }
 
-        return lang == "de" ? "Sonstiges" : "Other";
+        return lang == "de" ? "Sonstiges" : lang == "uk" ? "Інше" : "Other";
     }
 }

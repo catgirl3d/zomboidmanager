@@ -312,8 +312,9 @@ public partial class MainForm
         return new
         {
             enabled = cfg.Enabled,
-            warningMessage = cfg.WarningMessage
-                ?? "A mod has been updated. The server will restart in {minutes} minutes to apply the update.",
+            warningMessage = string.IsNullOrWhiteSpace(cfg.WarningMessage)
+                ? Ui("modRestart.defaultWarning")
+                : cfg.WarningMessage,
             warnMinutesBefore = Math.Max(0, cfg.WarnMinutesBefore),
             waitForEmpty = cfg.WaitForEmpty,
             maxWaitMinutes = Math.Max(1, cfg.MaxWaitMinutes)
@@ -456,10 +457,11 @@ public partial class MainForm
 
         cfg.Enabled = GetBool("enabled", cfg.Enabled);
         cfg.WarningMessage = GetString("warningMessage", cfg.WarningMessage);
-        if (string.IsNullOrWhiteSpace(cfg.WarningMessage))
+        string defaultWarning = Ui("modRestart.defaultWarning");
+        if (string.IsNullOrWhiteSpace(cfg.WarningMessage)
+            || string.Equals(cfg.WarningMessage, defaultWarning, StringComparison.Ordinal))
         {
-            cfg.WarningMessage =
-                "A mod has been updated. The server will restart in {minutes} minutes to apply the update.";
+            cfg.WarningMessage = string.Empty;
         }
 
         cfg.WarnMinutesBefore = Math.Clamp(GetInt("warnMinutesBefore", cfg.WarnMinutesBefore), 0, 240);
@@ -1306,7 +1308,18 @@ public partial class MainForm
             return;
         }
 
-        ModUpdateAutoRestartConfig settings = _config.ModUpdateAutoRestart ?? new ModUpdateAutoRestartConfig();
+        ModUpdateAutoRestartConfig storedSettings =
+            _config.ModUpdateAutoRestart ?? new ModUpdateAutoRestartConfig();
+        var settings = new ModUpdateAutoRestartConfig
+        {
+            Enabled = storedSettings.Enabled,
+            WarningMessage = string.IsNullOrWhiteSpace(storedSettings.WarningMessage)
+                ? Ui("modRestart.defaultWarning")
+                : storedSettings.WarningMessage,
+            WarnMinutesBefore = storedSettings.WarnMinutesBefore,
+            WaitForEmpty = storedSettings.WaitForEmpty,
+            MaxWaitMinutes = Math.Max(1, storedSettings.MaxWaitMinutes)
+        };
         _modUpdateStatusTimer.Start();
         PushModUpdateRestartStatus();
 
@@ -1350,7 +1363,9 @@ public partial class MainForm
                 {
                     SendToWeb("log", msg);
                     SendToWeb("server_console", new { line = msg });
-                });
+                },
+                emptyWaitWarning: Ui("modRestart.warningWaitingEmpty", settings.MaxWaitMinutes),
+                restartingNow: Ui("modRestart.restartingNow"));
         }
         finally
         {

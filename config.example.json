@@ -28,7 +28,7 @@
   },
   "ModUpdateAutoRestart": {
     "Enabled": false,
-    "WarningMessage": "A mod has been updated. The server will restart in {minutes} minutes to apply the update.",
+    "WarningMessage": "",
     "WarnMinutesBefore": 5,
     "WaitForEmpty": false,
     "MaxWaitMinutes": 60

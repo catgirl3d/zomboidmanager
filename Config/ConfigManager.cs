@@ -29,7 +29,7 @@ public class AppConfig
     /// <summary>Optional explicit steamapps/workshop/content/108600 path for non-default Steam libraries.</summary>
     public string WorkshopContentPath { get; set; } = string.Empty;
     public string LastIniFilePath { get; set; } = string.Empty;
-    /// <summary>UI language: de or en. Empty = not chosen yet (first-run modal).</summary>
+    /// <summary>UI language: en, de or uk. Empty = not chosen yet (first-run modal).</summary>
     public string UiLanguage { get; set; } = string.Empty;
 
     public string DiscordWebhookUrl { get; set; } = string.Empty;
@@ -69,8 +69,7 @@ public class ManualModMapping
 public class ModUpdateAutoRestartConfig
 {
     public bool Enabled { get; set; }
-    public string WarningMessage { get; set; } =
-        "A mod has been updated. The server will restart in {minutes} minutes to apply the update.";
+    public string WarningMessage { get; set; } = string.Empty;
     public int WarnMinutesBefore { get; set; } = 5;
     public bool WaitForEmpty { get; set; }
     public int MaxWaitMinutes { get; set; } = 60;
@@ -123,6 +122,9 @@ public static class ConfigManager
         WriteIndented = true
     };
 
+    private const string LegacyDefaultModUpdateWarning =
+        "A mod has been updated. The server will restart in {minutes} minutes to apply the update.";
+
     /// <summary>Coalesce rapid Save() calls into one disk write.</summary>
     public const int DebounceMilliseconds = 500;
 
@@ -155,6 +157,7 @@ public static class ConfigManager
             }
 
             NormalizeUiLanguage(config);
+            NormalizeModUpdateAutoRestart(config);
             return (config, null, null);
         }
         catch (Exception ex)
@@ -341,13 +344,24 @@ public static class ConfigManager
 
     private static void NormalizeUiLanguage(AppConfig config)
     {
-        if (config.UiLanguage == "de")
-            return;
-
         if (string.IsNullOrWhiteSpace(config.UiLanguage))
             return;
 
-        config.UiLanguage = "en";
+        config.UiLanguage = AppLocalizer.NormalizeLanguage(config.UiLanguage);
+    }
+
+    internal static void NormalizeModUpdateAutoRestart(AppConfig config)
+    {
+        if (config.ModUpdateAutoRestart is not { } settings)
+            return;
+
+        if (string.Equals(
+                settings.WarningMessage,
+                LegacyDefaultModUpdateWarning,
+                StringComparison.Ordinal))
+        {
+            settings.WarningMessage = string.Empty;
+        }
     }
 
     private static void MigrateLegacyConfigIfNeeded()

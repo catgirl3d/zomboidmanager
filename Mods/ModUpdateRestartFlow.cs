@@ -30,6 +30,8 @@ public sealed class ModUpdateRestartFlow
     private bool _waitForEmpty;
     private int _maxWaitMinutes;
     private string _warningTemplate = string.Empty;
+    private string _emptyWaitWarning = string.Empty;
+    private string _restartingNowMessage = "Restarting now";
 
     public event Action? StatusChanged;
     public event Action<bool, string, IReadOnlyList<string>>? Completed;
@@ -150,6 +152,8 @@ public sealed class ModUpdateRestartFlow
         Func<Task<int>> getPlayerCountAsync,
         Func<CancellationToken, Task> runCleanSaveQuitStartAsync,
         Action<string> log,
+        string? emptyWaitWarning = null,
+        string? restartingNow = null,
         CancellationToken externalCancel = default)
     {
         CancellationTokenSource linked;
@@ -165,9 +169,13 @@ public sealed class ModUpdateRestartFlow
             _warnMinutes = Math.Max(0, settings.WarnMinutesBefore);
             _waitForEmpty = settings.WaitForEmpty;
             _maxWaitMinutes = Math.Max(1, settings.MaxWaitMinutes);
-            _warningTemplate = string.IsNullOrWhiteSpace(settings.WarningMessage)
-                ? "A mod has been updated. The server will restart in {minutes} minutes to apply the update."
-                : settings.WarningMessage;
+            _warningTemplate = settings.WarningMessage ?? string.Empty;
+            _emptyWaitWarning = string.IsNullOrWhiteSpace(emptyWaitWarning)
+                ? $"A mod has been updated. The server will restart when empty (at latest in {_maxWaitMinutes} minutes)."
+                : emptyWaitWarning;
+            _restartingNowMessage = string.IsNullOrWhiteSpace(restartingNow)
+                ? "Restarting now"
+                : restartingNow;
             _statusDetail = string.Empty;
             _runActive = true;
         }
@@ -194,8 +202,7 @@ public sealed class ModUpdateRestartFlow
                 }
                 else
                 {
-                    warning =
-                        $"A mod has been updated. The server will restart when empty (at latest in {_maxWaitMinutes} minutes).";
+                    warning = _emptyWaitWarning;
                 }
             }
             else
@@ -204,6 +211,12 @@ public sealed class ModUpdateRestartFlow
                     "{minutes}",
                     minutesForMessage.ToString(),
                     StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (string.IsNullOrWhiteSpace(warning))
+            {
+                Fail("Mod-update warning message is empty.", log);
+                return;
             }
 
             log("Mod-update restart: sending warning to players.");
@@ -315,7 +328,7 @@ public sealed class ModUpdateRestartFlow
 
             log("Mod-update restart: Restarting now.");
             string nowResp = await sendRconAsync(
-                BroadcastRconCommand.FormatOutgoingMessage("Restarting now"));
+                BroadcastRconCommand.FormatOutgoingMessage(_restartingNowMessage));
             if (IsRconFailure(nowResp))
                 log("Mod-update restart: final warning RCON failed (continuing): " + nowResp);
 

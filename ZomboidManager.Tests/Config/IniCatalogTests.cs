@@ -78,7 +78,7 @@ public class IniCatalogTests
     }
 
     [Fact]
-    public void EveryKnownKey_ResolvesConsistentlyInBothLanguages()
+    public void EveryKnownKey_ResolvesConsistentlyInAllLanguages()
     {
         Assert.NotEmpty(IniCatalog.KnownKeys);
 
@@ -86,13 +86,27 @@ public class IniCatalogTests
         {
             IniCatalog.Meta en = IniCatalog.Resolve(key, "1", "en");
             IniCatalog.Meta de = IniCatalog.Resolve(key, "1", "de");
+            IniCatalog.Meta uk = IniCatalog.Resolve(key, "1", "uk");
 
             Assert.False(string.IsNullOrWhiteSpace(en.DisplayName), key);
             Assert.False(string.IsNullOrWhiteSpace(de.DisplayName), key);
+            Assert.False(string.IsNullOrWhiteSpace(uk.DisplayName), key);
             Assert.False(string.IsNullOrWhiteSpace(en.Category), key);
             Assert.False(string.IsNullOrWhiteSpace(de.Category), key);
+            Assert.False(string.IsNullOrWhiteSpace(uk.Category), key);
             Assert.Equal(en.InputType, de.InputType);
+            Assert.Equal(en.InputType, uk.InputType);
             Assert.Equal(en.Order, de.Order);
+            Assert.Equal(en.Order, uk.Order);
         }
+    }
+
+    [Fact]
+    public void UkrainianUnknownKey_ResolvesRegisteredCategory()
+    {
+        IniCatalog.Meta meta = IniCatalog.Resolve("CustomQueryPort", "16261", "uk");
+
+        Assert.False(string.IsNullOrWhiteSpace(meta.DisplayName));
+        Assert.InRange(IniCatalog.CategorySortIndex(meta.Category, "uk"), 0, 998);
     }
 }

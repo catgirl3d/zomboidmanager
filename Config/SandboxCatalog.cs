@@ -8,31 +8,31 @@ public static class SandboxCatalog
 {
     public sealed record Meta(string DisplayName, string Category, string InputType = "text", int Order = 100);
 
-    private sealed record Entry(string En, string De, string CategoryKey, string InputType, int Order);
+    private sealed record Entry(string En, string De, string Uk, string CategoryKey, string InputType, int Order);
 
-    private sealed record Category(string Key, string En, string De);
+    private sealed record Category(string Key, string En, string De, string Uk);
 
     private static readonly Category[] Categories =
     [
-        new("worldTime", "World & Time", "Welt & Zeit"),
-        new("zombies", "Zombies", "Zombies"),
-        new("loot", "Loot", "Loot"),
-        new("character", "Character & Skills", "Charakter & Skills"),
-        new("combat", "Combat", "Kampf"),
-        new("vehicles", "Vehicles", "Fahrzeuge"),
-        new("farming", "Farming & Animals", "Landwirtschaft & Tiere"),
-        new("weather", "Weather & Nature", "Wetter & Natur"),
-        new("illness", "Illness & Injury", "Krankheit & Verletzung"),
-        new("map", "Map & Meta", "Map & Meta"),
-        new("multiplayer", "Multiplayer", "Multiplayer"),
-        new("other", "Other", "Sonstiges")
+        new("worldTime", "World & Time", "Welt & Zeit", "Світ і час"),
+        new("zombies", "Zombies", "Zombies", "Зомбі"),
+        new("loot", "Loot", "Loot", "Лут"),
+        new("character", "Character & Skills", "Charakter & Skills", "Персонаж і навички"),
+        new("combat", "Combat", "Kampf", "Бій"),
+        new("vehicles", "Vehicles", "Fahrzeuge", "Транспорт"),
+        new("farming", "Farming & Animals", "Landwirtschaft & Tiere", "Фермерство і тварини"),
+        new("weather", "Weather & Nature", "Wetter & Natur", "Погода і природа"),
+        new("illness", "Illness & Injury", "Krankheit & Verletzung", "Хвороби й травми"),
+        new("map", "Map & Meta", "Map & Meta", "Карта і події"),
+        new("multiplayer", "Multiplayer", "Multiplayer", "Мультиплеєр"),
+        new("other", "Other", "Sonstiges", "Інше")
     ];
 
     private static readonly Dictionary<string, Entry> Map = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["MultiHitZombies"] = new("Multiple hits on zombies", "Mehrfachtreffer bei Zombies", "combat", "checkbox", 10),
-        ["AttackBlockMovements"] = new("Attacks block movement", "Angriff blockiert Bewegung", "combat", "checkbox", 20),
-        ["MeleeHitReaction"] = new("Melee hit reaction", "Nahkampf-Trefferreaktion", "combat", "text", 30)
+        ["MultiHitZombies"] = new("Multiple hits on zombies", "Mehrfachtreffer bei Zombies", "Декілька ударів по зомбі", "combat", "checkbox", 10),
+        ["AttackBlockMovements"] = new("Attacks block movement", "Angriff blockiert Bewegung", "Атаки блокують рух", "combat", "checkbox", 20),
+        ["MeleeHitReaction"] = new("Melee hit reaction", "Nahkampf-Trefferreaktion", "Реакція на удар у ближньому бою", "combat", "text", 30)
     };
 
     public static IReadOnlyCollection<string> KnownKeys => Map.Keys;
@@ -43,7 +43,7 @@ public static class SandboxCatalog
         if (Map.TryGetValue(key, out Entry? entry))
         {
             return new Meta(
-                lang == "de" ? entry.De : entry.En,
+                lang == "de" ? entry.De : lang == "uk" ? entry.Uk : entry.En,
                 CategoryName(entry.CategoryKey, lang),
                 entry.InputType,
                 entry.Order);
@@ -62,7 +62,7 @@ public static class SandboxCatalog
         for (int index = 0; index < Categories.Length; index++)
         {
             Category candidate = Categories[index];
-            string name = lang == "de" ? candidate.De : candidate.En;
+            string name = lang == "de" ? candidate.De : lang == "uk" ? candidate.Uk : candidate.En;
             if (string.Equals(name, category, StringComparison.OrdinalIgnoreCase))
                 return index;
         }
@@ -155,9 +155,9 @@ public static class SandboxCatalog
         foreach (Category category in Categories)
         {
             if (string.Equals(category.Key, key, StringComparison.OrdinalIgnoreCase))
-                return lang == "de" ? category.De : category.En;
+                return lang == "de" ? category.De : lang == "uk" ? category.Uk : category.En;
         }
 
-        return lang == "de" ? "Sonstiges" : "Other";
+        return lang == "de" ? "Sonstiges" : lang == "uk" ? "Інше" : "Other";
     }
 }
