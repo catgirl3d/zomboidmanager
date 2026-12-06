@@ -111,6 +111,64 @@ public class SteamCmdLocatorTests
     }
 
     [Fact]
+    public void Resolve_SkipsManagedExecutable_WithoutReadyMarker()
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            string managedDirectory = Path.Combine(root, "managed");
+            string managed = Path.Combine(managedDirectory, "steamcmd.exe");
+            string later = Path.Combine(root, "later", "steamcmd.exe");
+            CreateFile(managed);
+            CreateFile(later);
+
+            Assert.Null(SteamCmdLocator.Resolve(null, new[] { managed }, managedDirectory));
+            Assert.Equal(later, SteamCmdLocator.Resolve(null, new[] { managed, later }, managedDirectory));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Resolve_SkipsConfiguredManagedExecutable_WithoutReadyMarker()
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            string managedDirectory = Path.Combine(root, "managed");
+            string managed = Path.Combine(managedDirectory, "steamcmd.exe");
+            CreateFile(managed);
+
+            Assert.Null(SteamCmdLocator.Resolve(managed, Array.Empty<string>(), managedDirectory));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Resolve_UsesManagedExecutable_AfterReadyMarkerIsWritten()
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            string managedDirectory = Path.Combine(root, "managed");
+            string managed = Path.Combine(managedDirectory, "steamcmd.exe");
+            CreateFile(managed);
+            CreateFile(Path.Combine(managedDirectory, SteamCmdInstaller.ReadyMarkerFileName));
+
+            Assert.Equal(managed, SteamCmdLocator.Resolve(null, new[] { managed }, managedDirectory));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void DefaultCandidates_PutServerFolderBeforeManagedInstall()
     {
         string server = Path.Combine("C:", "server");

@@ -109,14 +109,20 @@ public static class ModWorkshopScanner
     private static readonly object DriveScanLock = new();
     private static List<string>? _driveScanCache;
 
-    public static ModWorkshopScanResult Scan(AppConfig config) =>
-        ScanWithExtraWorkshopRoots(config, null);
+    /// <param name="config">App configuration with the configured paths.</param>
+    /// <param name="resolvedSteamCmdPath">
+    /// SteamCMD found by <see cref="SteamCmdLocator"/>; it can differ from the configured path.
+    /// </param>
+    public static ModWorkshopScanResult Scan(AppConfig config, string? resolvedSteamCmdPath = null) =>
+        ScanWithExtraWorkshopRoots(config, null, resolvedSteamCmdPath);
 
     public static ModWorkshopScanResult ScanWithExtraWorkshopRoots(
         AppConfig config,
-        IEnumerable<string>? extraWorkshopRoots)
+        IEnumerable<string>? extraWorkshopRoots,
+        string? resolvedSteamCmdPath = null)
     {
-        (List<string> workshopRoots, List<string> modRoots) = BuildConfiguredRoots(config);
+        (List<string> workshopRoots, List<string> modRoots) =
+            BuildConfiguredRoots(config, resolvedSteamCmdPath);
         foreach (string root in extraWorkshopRoots ?? Array.Empty<string>())
             AddDirectRoot(workshopRoots, root);
         return ScanRoots(workshopRoots, modRoots);
@@ -265,7 +271,9 @@ public static class ModWorkshopScanner
         }
     }
 
-    public static (List<string> WorkshopRoots, List<string> ModRoots) BuildConfiguredRoots(AppConfig config)
+    public static (List<string> WorkshopRoots, List<string> ModRoots) BuildConfiguredRoots(
+        AppConfig config,
+        string? resolvedSteamCmdPath = null)
     {
         ArgumentNullException.ThrowIfNull(config);
 
@@ -283,10 +291,13 @@ public static class ModWorkshopScanner
         AddRoot(workshopRoots, Path.Combine(
             "workshop", "content", ProjectZomboidWorkshopAppId), startBatDirectory);
 
-        string? steamCmdDirectory = TryGetDirectory(config.SteamCmdPath);
-        AddRoot(workshopRoots, Path.Combine(
-            "steamapps", "workshop", "content", ProjectZomboidWorkshopAppId), steamCmdDirectory);
-        AddServerDerivedWorkshopRoots(workshopRoots, steamCmdDirectory);
+        foreach (string? steamCmdPath in new[] { config.SteamCmdPath, resolvedSteamCmdPath })
+        {
+            string? steamCmdDirectory = TryGetDirectory(steamCmdPath);
+            AddRoot(workshopRoots, Path.Combine(
+                "steamapps", "workshop", "content", ProjectZomboidWorkshopAppId), steamCmdDirectory);
+            AddServerDerivedWorkshopRoots(workshopRoots, steamCmdDirectory);
+        }
 
         foreach (string steamRoot in FindSteamRoots())
             AddSteamLibraryRoots(workshopRoots, steamRoot);

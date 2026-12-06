@@ -810,7 +810,6 @@ public partial class MainForm
 
     private void HandleGetSettings()
     {
-        string? resolvedSteamCmdPath = SteamCmdLocator.Resolve(_config.SteamCmdPath, _config.ServerPath);
         var payload = new
         {
             selectedHours = _config.SelectedHours ?? new List<int>(),
@@ -818,9 +817,8 @@ public partial class MainForm
             announce10MinBeforeRestart = _config.Announce10MinBeforeRestart,
             announce5MinBeforeRestart = _config.Announce5MinBeforeRestart,
             serverPath = _config.ServerPath ?? string.Empty,
-            steamCmdPath = resolvedSteamCmdPath ?? _config.SteamCmdPath ?? string.Empty,
-            steamCmdFound = resolvedSteamCmdPath is not null,
-            steamCmdEffectivePath = resolvedSteamCmdPath ?? string.Empty,
+            // Only the configured value: showing a detected fallback here would let Save persist it.
+            steamCmdPath = _config.SteamCmdPath ?? string.Empty,
             steamUpdateBranch = _config.SteamUpdateBranch ?? string.Empty,
             startBat = _config.StartBat ?? string.Empty,
             rconHost = _config.RconHost ?? string.Empty,
@@ -848,6 +846,7 @@ public partial class MainForm
         SendToWeb("settings_data", payload);
         SendToWeb("app_info", new { version = CurrentVersion });
         PushModUpdateRestartStatus();
+        _ = PushSteamCmdInfoAsync();
     }
 
     private List<ConfiguredModRef> GetConfiguredModRefs()

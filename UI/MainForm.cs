@@ -478,7 +478,7 @@ public partial class MainForm : Form
                     break;
 
                 case "update_server":
-                    HandleUpdateServer();
+                    _ = HandleUpdateServerAsync();
                     break;
 
                 case "update_server_confirmed":
@@ -487,6 +487,14 @@ public partial class MainForm : Form
 
                 case "download_steamcmd":
                     _ = HandleDownloadSteamCmdAsync(message.Data);
+                    break;
+
+                case "cancel_steamcmd_download":
+                    HandleCancelSteamCmdDownload();
+                    break;
+
+                case "use_detected_steamcmd_path":
+                    _ = HandleUseDetectedSteamCmdPathAsync();
                     break;
 
                 case "create_backup":
@@ -747,6 +755,13 @@ public partial class MainForm : Form
     {
         bool userClosing = e.CloseReason == CloseReason.UserClosing;
         bool maintenanceActive = IsServerMaintenanceActiveForClose;
+        if (_steamCmdDownloadInFlight && userClosing && !_allowClose && !maintenanceActive)
+        {
+            e.Cancel = true;
+            PromptCancelSteamCmdInstallAndClose();
+            return;
+        }
+
         bool serverRunning = !_allowClose
             && userClosing
             && !maintenanceActive
@@ -771,6 +786,9 @@ public partial class MainForm : Form
             PromptCloseWhileServerRunning();
             return;
         }
+
+        // First and on its own: a failure in the teardown below must not leave steamcmd.exe running.
+        try { StopSteamCmdInstallForShutdown(); } catch { /* ignore */ }
 
         try
         {
@@ -807,7 +825,7 @@ public partial class MainForm : Form
     {
         string message = _steamCmdUpdateInFlight
             ? Ui("close.updateInProgress")
-            : _steamCmdDownloadInFlight
+            : _steamCmdDownloadInFlight && !IsServerMaintenanceActive
                 ? Ui("close.steamCmdInstallInProgress")
                 : Ui("close.maintenanceInProgress");
         MessageBox.Show(

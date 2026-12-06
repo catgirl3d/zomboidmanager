@@ -33,6 +33,7 @@
   let steamCmdDownloadActive = false;
   let steamCmdFound = false;
   let lastSteamCmdInfo = null;
+  let lastSteamCmdFailure = "";
   let pendingModAddRetryInput = null;
 
   function tr(key) {
@@ -492,8 +493,9 @@
     });
     box.querySelector("#mod-add-download-steamcmd")?.addEventListener("click", (event) => {
       event.currentTarget.disabled = true;
+      // Non-null marks a download started here, even when the input is empty.
       pendingModAddRetryInput =
-        document.getElementById("mod-add-input")?.value.trim() || null;
+        document.getElementById("mod-add-input")?.value.trim() || "";
       setModAddStatus(tr("modAdd.downloadingSteamCmd"));
       sendToCSharp("download_steamcmd");
     });
@@ -886,6 +888,28 @@
         }
         steamCmdDownloadBtn.disabled = true;
         sendToCSharp("download_steamcmd");
+      });
+    }
+
+    const steamCmdUseFoundBtn = document.getElementById("settings-steamcmd-use-found");
+    if (steamCmdUseFoundBtn) {
+      steamCmdUseFoundBtn.addEventListener("click", () => {
+        if (steamCmdDownloadActive) {
+          return;
+        }
+        steamCmdUseFoundBtn.disabled = true;
+        sendToCSharp("use_detected_steamcmd_path");
+      });
+    }
+
+    const steamCmdCancelBtn = document.getElementById("settings-steamcmd-cancel");
+    if (steamCmdCancelBtn) {
+      steamCmdCancelBtn.addEventListener("click", () => {
+        if (!steamCmdDownloadActive) {
+          return;
+        }
+        steamCmdCancelBtn.disabled = true;
+        sendToCSharp("cancel_steamcmd_download");
       });
     }
   }
@@ -2296,11 +2320,16 @@
     }
   }
 
-  function applySteamCmdInfo(payload) {
+  function handleCSharpSteamcmdInfo(message) {
+    const payload = message.payload || {};
     lastSteamCmdInfo = {
-      found: Boolean(payload?.steamCmdFound),
-      effectivePath: payload?.steamCmdEffectivePath || ""
+      found: Boolean(payload.found),
+      effectivePath: payload.effectivePath || "",
+      usingFallback: Boolean(payload.usingFallback)
     };
+    if (lastSteamCmdInfo.found) {
+      lastSteamCmdFailure = "";
+    }
     renderSteamCmdInfo();
   }
 
@@ -2309,7 +2338,7 @@
       return;
     }
 
-    const { found, effectivePath } = lastSteamCmdInfo;
+    const { found, effectivePath, usingFallback } = lastSteamCmdInfo;
     steamCmdFound = found;
 
     const button = document.getElementById("settings-steamcmd-download");
@@ -2317,11 +2346,17 @@
       button.classList.toggle("hidden", found);
       button.disabled = false;
     }
+    const useFound = document.getElementById("settings-steamcmd-use-found");
+    if (useFound) {
+      useFound.classList.toggle("hidden", !(found && usingFallback));
+      useFound.disabled = false;
+    }
 
     if (found) {
       setSteamCmdDownloadStatus(fillTemplate("settings.steamCmdFound", { path: effectivePath }));
     } else {
-      setSteamCmdDownloadStatus(tr("settings.steamCmdMissing"), true);
+      // A failure text comes from C# already localized; keep it instead of the generic hint.
+      setSteamCmdDownloadStatus(lastSteamCmdFailure || tr("settings.steamCmdMissing"), true);
     }
   }
 
@@ -2330,8 +2365,36 @@
     const button = document.getElementById("settings-steamcmd-download");
     if (button) {
       button.disabled = active;
-      button.classList.toggle("hidden", !active && steamCmdFound);
+      button.classList.toggle("hidden", active || steamCmdFound);
     }
+    const cancel = document.getElementById("settings-steamcmd-cancel");
+    if (cancel) {
+      cancel.disabled = false;
+      cancel.classList.toggle("hidden", !active);
+    }
+    if (active) {
+      document.getElementById("settings-steamcmd-use-found")?.classList.add("hidden");
+    }
+  }
+
+  function handleCSharpSteamcmdPathSaved(message) {
+    const payload = message.payload || {};
+    if (payload.success === false) {
+      // C# sends steamcmd_info right after, which re-enables the button.
+      showToast(payload.message || "", false);
+      return;
+    }
+    const path = payload.path || "";
+    if (path) {
+      setInputValue("settings-steamcmd-path", path);
+    }
+  }
+
+  function dropModAddSteamCmdDownloadButton() {
+    if (modAddPreview) {
+      modAddPreview.steamCmdMissing = false;
+    }
+    document.getElementById("mod-add-download-steamcmd")?.closest(".button-row")?.remove();
   }
 
   function handleCSharpSteamcmdDownloadStatus(message) {
@@ -2341,44 +2404,49 @@
     const text = payload.message || "";
     setSteamCmdDownloadBusy(active);
 
-    if (text) {
-      setSteamCmdDownloadStatus(text, !active && !success);
-      if (pendingModAddRetryInput && active) {
-        setModAddStatus(text);
-      }
-    }
-
     if (active) {
-      return;
-    }
-
-    if (success) {
-      steamCmdFound = true;
-      lastSteamCmdInfo = {
-        found: true,
-        effectivePath: payload.path || lastSteamCmdInfo?.effectivePath || ""
-      };
-      if (payload.path) {
-        setInputValue("settings-steamcmd-path", payload.path);
-      }
-      document.getElementById("settings-steamcmd-download")?.classList.add("hidden");
-      showToast(text || tr("settings.steamCmdInstalled"), true);
-
-      const retryInput = pendingModAddRetryInput;
-      pendingModAddRetryInput = null;
-      if (retryInput) {
-        const currentInput = document.getElementById("mod-add-input")?.value.trim() || "";
-        if (currentInput && currentInput === retryInput) {
-          requestModAddPreview();
+      lastSteamCmdFailure = "";
+      if (text) {
+        setSteamCmdDownloadStatus(text, false);
+        if (pendingModAddRetryInput !== null) {
+          setModAddStatus(text);
         }
       }
       return;
     }
 
-    const failedModAddRetry = pendingModAddRetryInput !== null;
+    const startedFromModAdd = pendingModAddRetryInput !== null;
+    const retryInput = pendingModAddRetryInput;
     pendingModAddRetryInput = null;
-    if (failedModAddRetry) {
-      document.getElementById("mod-add-download-steamcmd")?.removeAttribute("disabled");
+
+    if (success) {
+      lastSteamCmdFailure = "";
+      lastSteamCmdInfo = {
+        found: true,
+        effectivePath: payload.path || lastSteamCmdInfo?.effectivePath || ""
+      };
+      renderSteamCmdInfo();
+      showToast(text || tr("settings.steamCmdInstalled"), true);
+
+      // The preview's download offer is stale now, whether or not it is retried below.
+      dropModAddSteamCmdDownloadButton();
+      const currentInput = document.getElementById("mod-add-input")?.value.trim() || "";
+      if (retryInput && currentInput === retryInput) {
+        requestModAddPreview();
+      } else if (startedFromModAdd && text) {
+        setModAddStatus(text);
+      }
+      return;
+    }
+
+    lastSteamCmdFailure = text;
+    if (lastSteamCmdInfo) {
+      renderSteamCmdInfo();
+    } else if (text) {
+      setSteamCmdDownloadStatus(text, true);
+    }
+    document.getElementById("mod-add-download-steamcmd")?.removeAttribute("disabled");
+    if (startedFromModAdd) {
       setModAddStatus(text, true);
     }
     if (text) {
@@ -4650,7 +4718,6 @@
       applyUiLanguage(payload.uiLanguage);
     }
 
-    applySteamCmdInfo(payload);
     updateInfoBanners(payload);
     applyDiscordSettings(payload);
 
@@ -5376,6 +5443,8 @@
     ["confirm_steamcmd_download", handleCSharpConfirmSteamCmdDownload],
     ["steamcmd_update_status", handleCSharpSteamcmdUpdateStatus],
     ["steamcmd_download_status", handleCSharpSteamcmdDownloadStatus],
+    ["steamcmd_info", handleCSharpSteamcmdInfo],
+    ["steamcmd_path_saved", handleCSharpSteamcmdPathSaved],
     ["toast_success", handleCSharpToastSuccess],
     ["mod_update_restart_status", handleCSharpModUpdateRestartStatus],
     ["mod_update_check_result", handleCSharpModUpdateCheckResult],

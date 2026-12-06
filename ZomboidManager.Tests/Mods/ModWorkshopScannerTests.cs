@@ -385,6 +385,27 @@ public class ModWorkshopScannerTests : IDisposable
     }
 
     [Fact]
+    public void BuildConfiguredRoots_IncludesConfiguredAndResolvedSteamCmdLibraries()
+    {
+        string configured = Path.Combine(_root, "configured-steamcmd");
+        string resolved = Path.Combine(_root, "resolved-steamcmd");
+        var config = new AppConfig { SteamCmdPath = Path.Combine(configured, "steamcmd.exe") };
+
+        (List<string> workshopRoots, _) = ModWorkshopScanner.BuildConfiguredRoots(
+            config,
+            Path.Combine(resolved, "steamcmd.exe"));
+
+        Assert.Contains(
+            Path.Combine(configured, "steamapps", "workshop", "content", "108600"),
+            workshopRoots,
+            StringComparer.OrdinalIgnoreCase);
+        Assert.Contains(
+            Path.Combine(resolved, "steamapps", "workshop", "content", "108600"),
+            workshopRoots,
+            StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void BuildConfiguredRoots_UsesTheLoadedIniPathToFindTheServerLibrary()
     {
         string server = Path.Combine(_root, "PZServer");

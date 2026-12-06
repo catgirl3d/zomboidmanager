@@ -50,6 +50,7 @@
   <ItemGroup>
     <!-- Test project lives alongside the app; keep it out of the app assembly. -->
     <Compile Remove="ZomboidManager.Tests/**/*.cs" />
+    <InternalsVisibleTo Include="ZomboidManager.Tests" />
   </ItemGroup>
 
   <ItemGroup>

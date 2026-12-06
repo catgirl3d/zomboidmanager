@@ -38,7 +38,6 @@ public static class AppLocalizer
         new Dictionary<string, string>
         {
             // SteamCMD update
-            ["steamcmd.notFound"] = "SteamCMD not found: {0}",
             ["steamcmd.downloadOffer"] = "SteamCMD is required for this action. Download it now?",
             ["steamcmd.downloading"] = "Downloading SteamCMD… {0}%",
             ["steamcmd.extracting"] = "Extracting SteamCMD…",
@@ -47,6 +46,10 @@ public static class AppLocalizer
             ["steamcmd.installed"] = "SteamCMD is ready.",
             ["steamcmd.installFailed"] = "SteamCMD installation failed: {0}",
             ["steamcmd.downloadBusy"] = "A SteamCMD download is already running.",
+            ["steamcmd.installBlocked"] =
+                "SteamCMD cannot be installed while a server update, Workshop download, or server operation is running.",
+            ["steamcmd.installCancelled"] = "SteamCMD installation cancelled.",
+            ["steamcmd.searching"] = "Looking for SteamCMD…",
             ["steamcmd.notInstalled"] = "SteamCMD is not installed. Use Download SteamCMD in Settings → Paths.",
             ["steamcmd.alreadyRunning"] = "A server update is already running.",
             ["steamcmd.blockedByMaintenance"] =
@@ -99,6 +102,8 @@ public static class AppLocalizer
             ["settings.zomboidAmbiguousAuto"] =
                 "Several possible data folders were found. Select the correct one with Browse.",
             ["settings.zomboidAutoEnabled"] = "Zomboid data folder: automatic detection enabled.",
+            ["settings.steamCmdPathSaved"] = "SteamCMD path saved: {0}",
+            ["settings.steamCmdPathSaveFailed"] = "The SteamCMD path could not be saved: {0}",
             ["settings.zomboidManualOverride"] =
                 "Manual data folder. Use auto to detect it from the server folder.",
             ["settings.zomboidMatchesAuto"] =
@@ -325,6 +330,8 @@ public static class AppLocalizer
                 "A SteamCMD update is running. Wait for it to finish before closing Zomboid Manager.",
             ["close.steamCmdInstallInProgress"] =
                 "SteamCMD is being installed. Wait for it to finish before closing Zomboid Manager.",
+            ["close.steamCmdInstallCancelPrompt"] =
+                "SteamCMD is being installed. Cancel the installation and close Zomboid Manager?",
             ["close.maintenanceInProgress"] =
                 "A server operation is in progress. Wait for it to finish before closing Zomboid Manager.",
 
@@ -374,7 +381,6 @@ public static class AppLocalizer
     private static FrozenDictionary<string, string> BuildDe() =>
         new Dictionary<string, string>
         {
-            ["steamcmd.notFound"] = "SteamCMD nicht gefunden: {0}",
             ["steamcmd.downloadOffer"] = "Für diese Aktion wird SteamCMD benötigt. Jetzt herunterladen?",
             ["steamcmd.downloading"] = "SteamCMD wird heruntergeladen… {0}%",
             ["steamcmd.extracting"] = "SteamCMD wird entpackt…",
@@ -383,6 +389,10 @@ public static class AppLocalizer
             ["steamcmd.installed"] = "SteamCMD ist bereit.",
             ["steamcmd.installFailed"] = "SteamCMD-Installation fehlgeschlagen: {0}",
             ["steamcmd.downloadBusy"] = "Ein SteamCMD-Download läuft bereits.",
+            ["steamcmd.installBlocked"] =
+                "SteamCMD kann nicht installiert werden, solange ein Server-Update, ein Workshop-Download oder eine Server-Aktion läuft.",
+            ["steamcmd.installCancelled"] = "SteamCMD-Installation abgebrochen.",
+            ["steamcmd.searching"] = "SteamCMD wird gesucht…",
             ["steamcmd.notInstalled"] = "SteamCMD ist nicht installiert. In den Einstellungen unter Pfade herunterladen.",
             ["steamcmd.alreadyRunning"] = "Ein Server-Update läuft bereits.",
             ["steamcmd.blockedByMaintenance"] =
@@ -434,6 +444,8 @@ public static class AppLocalizer
             ["settings.zomboidAmbiguousAuto"] =
                 "Mehrere mögliche Daten-Ordner gefunden. Bitte den richtigen über Durchsuchen auswählen.",
             ["settings.zomboidAutoEnabled"] = "Zomboid Daten-Ordner: automatische Erkennung aktiviert.",
+            ["settings.steamCmdPathSaved"] = "SteamCMD-Pfad gespeichert: {0}",
+            ["settings.steamCmdPathSaveFailed"] = "SteamCMD-Pfad konnte nicht gespeichert werden: {0}",
             ["settings.zomboidManualOverride"] =
                 "Manueller Daten-Ordner. Auto erkennt ihn aus dem Server-Ordner.",
             ["settings.zomboidMatchesAuto"] =
@@ -655,6 +667,8 @@ public static class AppLocalizer
                 "Ein SteamCMD-Update läuft. Warte, bis es abgeschlossen ist, bevor Zomboid Manager geschlossen wird.",
             ["close.steamCmdInstallInProgress"] =
                 "SteamCMD wird installiert. Warte, bis die Installation abgeschlossen ist, bevor Zomboid Manager geschlossen wird.",
+            ["close.steamCmdInstallCancelPrompt"] =
+                "SteamCMD wird installiert. Installation abbrechen und Zomboid Manager schließen?",
             ["close.maintenanceInProgress"] =
                 "Eine Server-Aktion läuft. Bitte warte, bis sie abgeschlossen ist, bevor du Zomboid Manager schließt.",
 

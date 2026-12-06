@@ -51,7 +51,7 @@ public partial class MainForm
             Dictionary<string, string> raw = IniManager.ReadIni(path);
             (List<string> workshopIds, List<string> modIds) = IniManager.ParseModLists(raw);
             List<ManualModMapping> mappings = ManualModMappingHelper.Normalize(_config.ManualModMappings);
-            ModWorkshopScanResult scan = ModWorkshopScanner.Scan(_config);
+            ModWorkshopScanResult scan = ModWorkshopScanner.Scan(_config, _lastResolvedSteamCmdPath);
             var stamp = new FileInfo(path);
             long iniLength = stamp.Length;
             DateTime iniWriteTime = stamp.LastWriteTimeUtc;
@@ -155,7 +155,8 @@ public partial class MainForm
                     ModWorkshopScanResult rescanned =
                         ModWorkshopScanner.ScanWithExtraWorkshopRoots(
                             _config,
-                            _discoveredWorkshopRoots);
+                            _discoveredWorkshopRoots,
+                            _lastResolvedSteamCmdPath);
                     if (rescanned.All.Count > scan.All.Count)
                     {
                         scan = rescanned;
@@ -879,7 +880,9 @@ public partial class MainForm
                 requestId
             });
 
-            ModWorkshopScanResult scan = ModWorkshopScanner.Scan(_config);
+            // Resolve first so items already under an auto-detected SteamCMD are found by the scan.
+            string? steamCmdPath = await ResolveSteamCmdPathAsync();
+            ModWorkshopScanResult scan = ModWorkshopScanner.Scan(_config, steamCmdPath);
             IReadOnlyList<ModWorkshopCandidate> found = scan.FindByWorkshopId(workshopId);
             var warnings = new List<string>();
             bool downloaded = false;
@@ -892,7 +895,7 @@ public partial class MainForm
                 {
                     warnings.Add(Ui("modAdd.blockedMaintenance"));
                 }
-                else if (ResolveSteamCmdPath() is not string steamCmdPath)
+                else if (steamCmdPath is null)
                 {
                     warnings.Add(Ui("modAdd.steamCmdMissing"));
                     steamCmdMissing = true;
@@ -957,7 +960,7 @@ public partial class MainForm
                         warnings.Add(downloadMessage);
                     else
                     {
-                        scan = ModWorkshopScanner.Scan(_config);
+                        scan = ModWorkshopScanner.Scan(_config, steamCmdPath);
                         found = scan.FindByWorkshopId(workshopId);
                         if (found.Count == 0
                             && !string.IsNullOrWhiteSpace(download.ContentPath)
