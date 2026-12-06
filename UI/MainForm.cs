@@ -169,6 +169,13 @@ public partial class MainForm : Form
 
         _ = InitializeWebView();
     }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        DarkTitleBar.Apply(this);
+    }
+
     private void ApplyAppIcon()
     {
         try
