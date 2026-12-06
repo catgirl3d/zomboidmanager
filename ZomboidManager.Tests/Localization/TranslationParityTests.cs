@@ -23,7 +23,8 @@ public class TranslationParityTests
 
     private static Dictionary<string, string> ReadDictionary(string name)
     {
-        string source = File.ReadAllText(Path.Combine(RepoRoot(), "wwwroot", "js", "i18n.js"));
+        string source = File.ReadAllText(
+            Path.Combine(RepoRoot(), "wwwroot", "js", "locales", $"{name.ToLowerInvariant()}.js"));
         int start = source.IndexOf($"const {name} = {{", StringComparison.Ordinal);
         Assert.True(start >= 0, $"Dictionary {name} not found.");
 
@@ -270,7 +271,14 @@ public class TranslationParityTests
 
     private static Dictionary<string, string> ReadCSharpDictionary(string methodMarker)
     {
-        string source = File.ReadAllText(Path.Combine(RepoRoot(), "Localization", "AppLocalizer.cs"));
+        string fileName = methodMarker switch
+        {
+            "BuildEn()" => "AppLocalizer.En.cs",
+            "BuildDe()" => "AppLocalizer.De.cs",
+            "BuildUk()" => "AppLocalizer.Uk.cs",
+            _ => throw new ArgumentOutOfRangeException(nameof(methodMarker), methodMarker),
+        };
+        string source = File.ReadAllText(Path.Combine(RepoRoot(), "Localization", fileName));
         int start = source.IndexOf(methodMarker + " =>", StringComparison.Ordinal);
         Assert.True(start >= 0, $"C# dictionary method {methodMarker} not found.");
 

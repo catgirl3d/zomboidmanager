@@ -6,11 +6,14 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "..", "..", "..");
 const html = fs.readFileSync(path.join(root, "wwwroot", "index.html"), "utf8");
 const i18n = fs.readFileSync(path.join(root, "wwwroot", "js", "i18n.js"), "utf8");
+const locales = ["en", "de", "uk"].map((locale) =>
+  fs.readFileSync(path.join(root, "wwwroot", "js", "locales", `${locale}.js`), "utf8")
+);
 const emoji = /[\p{Extended_Pictographic}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{FE0F}]/gu;
 
 test("web UI and translations contain no emoji", () => {
   assert.equal(html.match(emoji), null);
-  assert.equal(i18n.match(emoji), null);
+  assert.equal([i18n, ...locales].join("\n").match(emoji), null);
 });
 
 test("every SVG icon reference resolves to a sprite symbol", () => {
