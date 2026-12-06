@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.2.0 (unreleased)
+
+### New
+- **Ukrainian UI** — the app can now be switched to Ukrainian in Settings and the first-run language modal. The web UI, backend messages, labels in the server INI editor, and SandboxVars categories are translated; restart nouns use «рестарт» while actions keep «перезапустити».
+
 ## v1.1.1 — 2026-12-05
 
 ### New
