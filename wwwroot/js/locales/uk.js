@@ -514,7 +514,7 @@
     "settings.title": "Підключення до сервера та шляхи",
     "settings.langTitle": "Мова",
     "settings.langLabel": "Мова застосунку",
-    "settings.pathsTitle": "Шляхи",
+    "settings.pathsTitle": "Файли та папки",
     "settings.serverFolder": "Папка сервера",
     "settings.serverPlaceholder": "Папка з StartServer64.bat",
     "settings.zomboidFolder": "Папка даних Zomboid",

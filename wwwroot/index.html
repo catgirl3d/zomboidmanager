@@ -1342,20 +1342,16 @@
           <div class="settings-board">
             <section class="settings-hero">
               <div class="settings-hero-top">
-                <div class="dash-tile-head">
-                  <span class="dash-tile-icon"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg></span>
-                  <h3 class="settings-card-title" data-i18n="settings.title">Server connection &amp; paths</h3>
-                </div>
+                <label class="settings-lang-field">
+                  <span class="dash-tile-icon"><svg class="icon" aria-hidden="true"><use href="#i-languages"></use></svg></span>
+                  <span class="settings-lang-label" data-i18n="settings.langLabel">App language</span>
+                  <select id="settings-ui-language" class="select-sm">
+                    <option value="de">Deutsch</option>
+                    <option value="en">English</option>
+                    <option value="uk">Українська</option>
+                  </select>
+                </label>
                 <div class="settings-hero-actions">
-                  <label class="settings-lang-field">
-                    <svg class="icon" aria-hidden="true"><use href="#i-languages"></use></svg>
-                    <span data-i18n="settings.langLabel">App language</span>
-                    <select id="settings-ui-language" class="select-sm">
-                      <option value="de">Deutsch</option>
-                      <option value="en">English</option>
-                      <option value="uk">Українська</option>
-                    </select>
-                  </label>
                   <button class="btn" type="button" id="save-all-settings-btn">
                     <svg class="icon" aria-hidden="true"><use href="#i-save"></use></svg>
                     <span data-i18n="settings.saveAll">Save all settings</span>
@@ -1369,7 +1365,7 @@
                 <div class="settings-card-head">
                   <div class="dash-tile-head">
                     <span class="dash-tile-icon"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></span>
-                    <h4 class="settings-card-title" data-i18n="settings.pathsTitle">Paths</h4>
+                    <h4 class="settings-card-title" data-i18n="settings.pathsTitle">Files &amp; folders</h4>
                   </div>
                 </div>
                 <div class="settings-paths-stack">
@@ -1401,26 +1397,25 @@
                     </div>
                   </label>
 
-                  <div class="settings-subgrid">
-                    <label class="form-field">
-                      <span data-i18n="settings.steamCmdPath">SteamCMD path</span>
-                      <input id="settings-steamcmd-path" class="settings-mono-input" type="text" data-i18n-placeholder="settings.steamCmdPlaceholder" placeholder="C:\steamcmd\steamcmd.exe" autocomplete="off" />
-                      <div id="settings-steamcmd-hint-row" class="path-hint-row hidden">
-                        <span id="settings-steamcmd-status" class="path-hint"></span>
-                        <button id="settings-steamcmd-use-found" class="btn secondary btn-sm hidden" type="button" data-i18n="settings.steamCmdUseFound">Use this path</button>
-                        <button id="settings-steamcmd-download" class="btn secondary btn-sm hidden" type="button" data-i18n="settings.steamCmdDownload">Download SteamCMD</button>
-                        <button id="settings-steamcmd-cancel" class="btn secondary btn-sm hidden" type="button" data-i18n="settings.steamCmdCancel">Cancel</button>
-                      </div>
-                    </label>
-                    <label class="form-field">
-                      <span data-i18n="settings.steamBranch">Server version (Steam)</span>
-                      <select id="settings-steam-branch">
-                        <option value="" data-i18n="settings.steamBranchB42">B42 Stable (latest, 42.20.x) — recommended</option>
-                        <option value="legacy41" data-i18n="settings.steamBranchB41">Build 41 (legacy41)</option>
-                        <option value="42.19" data-i18n="settings.steamBranchUnstable">B42 Unstable (42.19) — legacy beta</option>
-                      </select>
-                    </label>
-                  </div>
+                  <label class="form-field">
+                    <span data-i18n="settings.steamCmdPath">SteamCMD path</span>
+                    <input id="settings-steamcmd-path" class="settings-mono-input" type="text" data-i18n-placeholder="settings.steamCmdPlaceholder" placeholder="C:\steamcmd\steamcmd.exe" autocomplete="off" />
+                    <div id="settings-steamcmd-hint-row" class="path-hint-row hidden">
+                      <span id="settings-steamcmd-status" class="path-hint"></span>
+                      <button id="settings-steamcmd-use-found" class="btn secondary btn-sm hidden" type="button" data-i18n="settings.steamCmdUseFound">Use this path</button>
+                      <button id="settings-steamcmd-download" class="btn secondary btn-sm hidden" type="button" data-i18n="settings.steamCmdDownload">Download SteamCMD</button>
+                      <button id="settings-steamcmd-cancel" class="btn secondary btn-sm hidden" type="button" data-i18n="settings.steamCmdCancel">Cancel</button>
+                    </div>
+                  </label>
+
+                  <label class="form-field">
+                    <span data-i18n="settings.steamBranch">Server version (Steam)</span>
+                    <select id="settings-steam-branch">
+                      <option value="" data-i18n="settings.steamBranchB42">B42 Stable (latest, 42.20.x) — recommended</option>
+                      <option value="legacy41" data-i18n="settings.steamBranchB41">Build 41 (legacy41)</option>
+                      <option value="42.19" data-i18n="settings.steamBranchUnstable">B42 Unstable (42.19) — legacy beta</option>
+                    </select>
+                  </label>
                 </div>
               </section>
 

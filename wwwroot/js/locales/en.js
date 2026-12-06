@@ -513,7 +513,7 @@
     "settings.title": "Server connection & paths",
     "settings.langTitle": "Language",
     "settings.langLabel": "App language",
-    "settings.pathsTitle": "Paths",
+    "settings.pathsTitle": "Files & folders",
     "settings.serverFolder": "Server folder",
     "settings.serverPlaceholder": "Folder with StartServer64.bat",
     "settings.zomboidFolder": "Zomboid data folder",

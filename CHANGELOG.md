@@ -5,6 +5,9 @@
 ### New
 - **Ukrainian UI** — the app can now be switched to Ukrainian in Settings and the first-run language modal. The web UI, backend messages, labels in the server INI editor, and SandboxVars categories are translated; restart nouns use «рестарт» while actions keep «перезапустити».
 
+### Improved
+- **Aligned fields, compact settings** — text inputs and dropdowns share one height across the app, dashboard cards switch to two columns sooner, and Settings keeps the language switcher in the header with full-width folder and SteamCMD fields under **Files & folders**
+
 ### Fixed
 - **App icon** — the window, taskbar, and shortcut icon now show the full artwork instead of a small logo surrounded by large transparent margins, with proper 16–256 px images for every size
 

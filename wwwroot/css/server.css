@@ -535,16 +535,16 @@
   display: grid;
 }
 
-@container dash (max-width: 720px) {
-.dash-tiles {
+@container dash (max-width: 920px) {
+  .dash-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-.dash-facts {
+  .dash-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-.dash-fact-ports {
+  .dash-fact-ports {
     grid-column: 1 / -1;
   }
 }
