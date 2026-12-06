@@ -4,9 +4,14 @@
 
 ### New
 - **Ukrainian UI** — the app can now be switched to Ukrainian in Settings and the first-run language modal. The web UI, backend messages, labels in the server INI editor, and SandboxVars categories are translated; restart nouns use «рестарт» while actions keep «перезапустити».
+- **SteamCMD setup** — SteamCMD no longer has to be installed by hand: the app searches the configured path, the server folder (including portable copies), the app-managed folder, common locations, and `PATH`, and offers Download SteamCMD in Settings → Paths, Server update, and Mod Manager with progress and Cancel.
+- **SteamCMD install safety** — the downloaded `steamcmd.exe` must carry a valid Valve signature; a failed download or extraction leaves an existing copy in place, and installs are blocked while a server update, Workshop download, or other server operation is running.
 
 ### Improved
+- **Secondary tabs** — Statistics, Restarts, Config, RCON, Tools, Settings, and Help now follow the Server dashboard's hero-and-card layout, with a KPI strip and restart log in Statistics, a responsive tool grid, unified Settings/RCON cards, and corrected success-button contrast.
 - **Aligned fields, compact settings** — text inputs and dropdowns share one height across the app, dashboard cards switch to two columns sooner, and Settings keeps the language switcher in the header with full-width folder and SteamCMD fields under **Files & folders**
+- **Dark title bar** — the native window frame now matches the dark theme, including the caption, border, and title text on Windows 11.
+- **Help tab** — the app version now comes from the running build instead of a hardcoded `1.1.0`, the upstream Discord/Donate buttons and community footer are gone, and the Discord Events description mentions mod updates.
 
 ### Fixed
 - **App icon** — the window, taskbar, and shortcut icon now show the full artwork instead of a small logo surrounded by large transparent margins, with proper 16–256 px images for every size

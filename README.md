@@ -42,7 +42,7 @@ Zomboid Manager is a Windows app for running a Project Zomboid dedicated server.
 - Hub for backups, broadcasts, players, Discord, logs, mods, SteamCMD server update, and admin commands
 - **Backup Manager** — dated zip of server configs + Multiplayer world; Backup Now or weekly / one-time schedules; progress in a corner panel (cancel supported)
 - **Log Analyzer** — readable table from the server `logs` folder and `Zomboid\Logs`; filter by level / category, search, ERROR/WARN tinting, row context, System Info / Mod Info panels
-- **Server update (SteamCMD)** — check/update the dedicated server to the configured Steam branch (B42 Stable by default)
+- **Server update (SteamCMD)** — check/update the dedicated server to the configured Steam branch (B42 Stable by default); SteamCMD is found automatically, or downloaded from Settings → Paths, Server update, or Mod Manager when missing
 - **Server Broadcaster** — up to 5 scheduled in-game announcements via RCON (vanilla `servermsg` banner) plus Send Now
 - **Admin Command Reference** — searchable Build 42 admin commands (English / German keywords)
 - **Mod Manager** — browse configured Workshop/Mod IDs with installed metadata and Steam links; add a mod by Workshop URL or ID, preview detected Mod IDs, download it with SteamCMD when missing, and append only missing entries to `WorkshopItems=` and `Mods=` (the server must be stopped for downloads and INI writes)
@@ -82,6 +82,8 @@ Zomboid Manager is a Windows app for running a Project Zomboid dedicated server.
 2. Run the EXE (no installer)
 3. Open **Settings** → set Server folder and RCON details. The startup `.bat` and Zomboid data folder are auto-detected from the server folder when possible (or pick them with Browse); leave the data folder empty for Auto mode
 4. Use **Server**, **Statistics**, **Restarts**, **Config**, **RCON**, and **Tools**
+
+SteamCMD is optional to install yourself: the app finds an existing copy, and the server update and Mod Manager flows offer to download it when missing.
 
 Settings are stored under `%LocalAppData%\ZomboidManager\` so updates do not wipe your configuration.
 
