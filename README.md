@@ -59,7 +59,7 @@ Zomboid Manager is a Windows app for running a Project Zomboid dedicated server.
 - Uptime % plus planned vs unexpected downtime; history kept for a configurable number of days (default 30)
 
 ### App
-- Bilingual UI (English & German)
+- Trilingual UI (English, German & Ukrainian)
 - Help & Info tab: version and in-app / startup update checks
 - Single-file distribution — settings live in `%LocalAppData%\ZomboidManager\`
 - Open source on this repository; prebuilt EXE releases are available under [Releases](https://github.com/catgirl3d/zomboidmanager/releases)

@@ -51,7 +51,7 @@ public class SandboxCatalogTests
     }
 
     [Fact]
-    public void EveryKnownKey_ResolvesConsistentlyInBothLanguages()
+    public void EveryKnownKey_ResolvesConsistentlyInAllLanguages()
     {
         Assert.NotEmpty(SandboxCatalog.KnownKeys);
 
@@ -59,13 +59,27 @@ public class SandboxCatalogTests
         {
             SandboxCatalog.Meta en = SandboxCatalog.Resolve(key, "1", "en");
             SandboxCatalog.Meta de = SandboxCatalog.Resolve(key, "1", "de");
+            SandboxCatalog.Meta uk = SandboxCatalog.Resolve(key, "1", "uk");
 
             Assert.False(string.IsNullOrWhiteSpace(en.DisplayName), key);
             Assert.False(string.IsNullOrWhiteSpace(de.DisplayName), key);
+            Assert.False(string.IsNullOrWhiteSpace(uk.DisplayName), key);
             Assert.False(string.IsNullOrWhiteSpace(en.Category), key);
             Assert.False(string.IsNullOrWhiteSpace(de.Category), key);
+            Assert.False(string.IsNullOrWhiteSpace(uk.Category), key);
             Assert.Equal(en.InputType, de.InputType);
+            Assert.Equal(en.InputType, uk.InputType);
             Assert.Equal(en.Order, de.Order);
+            Assert.Equal(en.Order, uk.Order);
         }
+    }
+
+    [Fact]
+    public void UkrainianUnknownKey_ResolvesRegisteredCategory()
+    {
+        SandboxCatalog.Meta meta = SandboxCatalog.Resolve("VehicleSpawnChance", "0.5", "uk");
+
+        Assert.False(string.IsNullOrWhiteSpace(meta.DisplayName));
+        Assert.InRange(SandboxCatalog.CategorySortIndex(meta.Category, "uk"), 0, 998);
     }
 }

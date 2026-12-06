@@ -10,7 +10,12 @@ public class ModUpdateRestartFlowTests
             TaskCreationOptions.RunContinuationsAsynchronously);
 
         Task run = flow.RunAsync(
-            new ModUpdateAutoRestartConfig { Enabled = true, WarnMinutesBefore = 0 },
+            new ModUpdateAutoRestartConfig
+            {
+                Enabled = true,
+                WarnMinutesBefore = 0,
+                WarningMessage = "Restart in {minutes} minutes."
+            },
             Array.Empty<string>(),
             countdownOverride: null,
             skipCountdown: true,
@@ -151,5 +156,81 @@ public class ModUpdateRestartFlowTests
         Assert.False(cancelAccepted);
         Assert.True(startCalled);
         Assert.True(completedSuccess);
+    }
+
+    [Fact]
+    public async Task LocalizedEmptyWaitAndFinalMessages_AreSentToRcon()
+    {
+        var flow = new ModUpdateRestartFlow();
+        var commands = new List<string>();
+
+        await flow.RunAsync(
+            new ModUpdateAutoRestartConfig
+            {
+                Enabled = true,
+                WarnMinutesBefore = 0,
+                WaitForEmpty = true,
+                MaxWaitMinutes = 1,
+                WarningMessage = "Restart in {minutes} minutes."
+            },
+            Array.Empty<string>(),
+            countdownOverride: null,
+            skipCountdown: false,
+            sendRconAsync: command =>
+            {
+                commands.Add(command);
+                return Task.FromResult("OK");
+            },
+            getPlayerCountAsync: () => Task.FromResult(0),
+            runCleanSaveQuitStartAsync: _ => Task.CompletedTask,
+            log: _ => { },
+            emptyWaitWarning: "Сервер перезапуститься, коли спорожніє.",
+            restartingNow: "Перезапускаю зараз.");
+
+        Assert.Contains(commands, command => command.Contains("коли спорожніє", StringComparison.Ordinal));
+        Assert.Contains(commands, command => command.Contains("Перезапускаю зараз.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task EmptyWarning_FailsWithoutSendingRcon()
+    {
+        var flow = new ModUpdateRestartFlow();
+        bool sent = false;
+        bool startCalled = false;
+        bool? completedSuccess = null;
+        string? completedMessage = null;
+        flow.Completed += (success, message, _) =>
+        {
+            completedSuccess = success;
+            completedMessage = message;
+        };
+
+        await flow.RunAsync(
+            new ModUpdateAutoRestartConfig
+            {
+                Enabled = true,
+                WarnMinutesBefore = 0,
+                WarningMessage = string.Empty
+            },
+            Array.Empty<string>(),
+            countdownOverride: null,
+            skipCountdown: true,
+            sendRconAsync: _ =>
+            {
+                sent = true;
+                return Task.FromResult("OK");
+            },
+            getPlayerCountAsync: () => Task.FromResult(0),
+            runCleanSaveQuitStartAsync: _ =>
+            {
+                startCalled = true;
+                return Task.CompletedTask;
+            },
+            log: _ => { });
+
+        Assert.False(sent);
+        Assert.False(startCalled);
+        Assert.False(completedSuccess);
+        Assert.Equal("Mod-update warning message is empty.", completedMessage);
     }
 }

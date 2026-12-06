@@ -625,8 +625,7 @@
     if (enabled) enabled.checked = Boolean(cfg.enabled);
     const warning = document.getElementById("mod-restart-warning");
     if (warning) {
-      warning.value = cfg.warningMessage
-        || "A mod has been updated. The server will restart in {minutes} minutes to apply the update.";
+      warning.value = cfg.warningMessage || tr("modRestart.defaultWarning");
     }
     const warnMin = document.getElementById("mod-restart-warn-minutes");
     if (warnMin) warnMin.value = String(parseMinutesField(cfg.warnMinutesBefore, 5, 0, 240));
@@ -1026,9 +1025,10 @@
 
     categories.forEach((categoryName) => {
       const section = document.createElement("div");
+      const categoryEntries = grouped.get(categoryName);
       const stateKey = loadPolicy.categoryStateKey(
         containerId,
-        grouped.get(categoryName).map((entry) => entry.key)
+        categoryEntries.map((entry) => entry.key)
       );
       const isCollapsed = categoryOpenState[stateKey] === false;
       section.className = `config-category${isCollapsed ? " collapsed" : ""}`;
@@ -1049,7 +1049,10 @@
       const body = document.createElement("div");
       body.className = "config-category-body";
 
-      if (categoryName === "Mods & Workshop") {
+      if (categoryEntries.some((entry) => {
+        const key = String(entry.key || "").toLowerCase();
+        return key === "workshopitems" || key === "mods";
+      })) {
         const tip = document.createElement("p");
         tip.className = "muted";
         tip.textContent =
@@ -1689,7 +1692,10 @@
   const STATS_COLORS = { players: "#8a5cf6", cpu: "#338ced", ram: "#e76624" };
 
   function statsLocale() {
-    return currentUiLanguage() === "de" ? "de-DE" : "en-GB";
+    const lang = currentUiLanguage();
+    if (lang === "de") return "de-DE";
+    if (lang === "uk") return "uk-UA";
+    return "en-GB";
   }
 
   /** Splits minutes into a short [value, unit] pair: 4.5 min, 28 min, 2.5 h. */
@@ -4733,7 +4739,7 @@
     if (payload.version) {
       const el = document.getElementById("app-version");
       if (el) {
-        el.textContent = "Version " + payload.version;
+        el.textContent = fillTemplate("app.version", { version: payload.version });
       }
     }
 
@@ -4836,7 +4842,7 @@
 
   function handleCSharpRconResponse(message) {
     const success = Boolean(message.payload && message.payload.success);
-    const response = (message.payload && message.payload.response) || "(empty response)";
+    const response = (message.payload && message.payload.response) || tr("rcon.emptyResponse");
     appendConsoleLine(response, success ? "success" : "error");
     return;
   }
@@ -4845,7 +4851,7 @@
     const version = (message.payload && message.payload.version) || "";
     const el = document.getElementById("app-version");
     if (el && version) {
-      el.textContent = "Version " + version;
+      el.textContent = fillTemplate("app.version", { version });
     }
     return;
   }
