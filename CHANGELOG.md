@@ -5,6 +5,9 @@
 ### New
 - **Ukrainian UI** — the app can now be switched to Ukrainian in Settings and the first-run language modal. The web UI, backend messages, labels in the server INI editor, and SandboxVars categories are translated; restart nouns use «рестарт» while actions keep «перезапустити».
 
+### Fixed
+- **App icon** — the window, taskbar, and shortcut icon now show the full artwork instead of a small logo surrounded by large transparent margins, with proper 16–256 px images for every size
+
 ## v1.1.1 — 2026-12-05
 
 ### New
