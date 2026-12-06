@@ -27,6 +27,7 @@ select {
   --field-pad-y: 10px;
   --field-pad-x: 12px;
   --field-font-size: 14px;
+  --field-line-height: 20px;
   background: var(--bg-input);
   border: 1px solid var(--border);
   color: var(--text-primary);
@@ -36,6 +37,14 @@ select {
   outline: none;
   transition: border-color 0.2s;
   font-family: inherit;
+}
+
+/* Keep single-line inputs (including mono/13px fields) and base-select identical in height. */
+input:not([type="checkbox"], [type="radio"]),
+select {
+  line-height: var(--field-line-height);
+  min-block-size: 0;
+  height: calc(var(--field-pad-y) * 2 + var(--field-line-height) + 2px);
 }
 
 input:focus,
