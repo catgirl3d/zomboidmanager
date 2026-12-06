@@ -14,16 +14,23 @@ public static class SteamCmdLocator
 
     /// <summary>Configured path first, then the server folder, managed install, common location, and PATH.</summary>
     public static string? Resolve(string? configuredPath, string? serverPath = null) =>
-        Resolve(configuredPath, DefaultCandidates(serverPath));
+        Resolve(configuredPath, DefaultCandidates(serverPath), ManagedDirectory);
 
-    public static string? Resolve(string? configuredPath, IEnumerable<string?> candidates)
+    /// <summary>
+    /// Returns the first usable executable. An executable inside <paramref name="managedDirectory"/>
+    /// counts only after the installer wrote its ready marker there.
+    /// </summary>
+    public static string? Resolve(
+        string? configuredPath,
+        IEnumerable<string?> candidates,
+        string? managedDirectory = null)
     {
-        if (IsExistingFile(configuredPath))
+        if (IsUsable(configuredPath, managedDirectory))
             return configuredPath;
 
         foreach (string? candidate in candidates)
         {
-            if (IsExistingFile(candidate))
+            if (IsUsable(candidate, managedDirectory))
                 return candidate;
         }
 
@@ -71,6 +78,31 @@ public static class SteamCmdLocator
         }
     }
 
-    private static bool IsExistingFile(string? path) =>
-        !string.IsNullOrWhiteSpace(path) && File.Exists(path);
+    private static bool IsUsable(string? path, string? managedDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return false;
+
+        if (string.IsNullOrWhiteSpace(managedDirectory) || !IsInsideDirectory(path, managedDirectory))
+            return true;
+
+        return File.Exists(Path.Combine(managedDirectory, SteamCmdInstaller.ReadyMarkerFileName));
+    }
+
+    private static bool IsInsideDirectory(string path, string directory)
+    {
+        try
+        {
+            string? parent = Path.GetDirectoryName(Path.GetFullPath(path));
+            return parent is not null
+                && string.Equals(
+                    Path.TrimEndingDirectorySeparator(parent),
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)),
+                    StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
 }

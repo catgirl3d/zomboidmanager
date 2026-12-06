@@ -20,8 +20,7 @@ public partial class MainForm
         restartInProgress: _restartInProgress,
         userStopInProgress: _userStopInProgress,
         modUpdateRestartActive: _modUpdateRestartFlow.IsActive,
-        modWorkshopDownloadInFlight: _modAddDownloadInFlight)
-        || _steamCmdDownloadInFlight;
+        modWorkshopDownloadInFlight: _modAddDownloadInFlight);
 
     private string ResolveMaintenanceBlockMessage(string fallbackKey) =>
         Ui(_steamCmdUpdateInFlight ? "steamcmd.alreadyRunning" : fallbackKey);
@@ -325,7 +324,7 @@ public partial class MainForm
         return true;
     }
 
-    private void HandleUpdateServer()
+    private async Task HandleUpdateServerAsync()
     {
         if (_steamCmdUpdateInFlight)
         {
@@ -346,7 +345,7 @@ public partial class MainForm
             return;
         }
 
-        if (ResolveSteamCmdPath() is null)
+        if (await ResolveSteamCmdPathAsync() is null)
         {
             SendToWeb("confirm_steamcmd_download", new
             {
@@ -408,7 +407,7 @@ public partial class MainForm
 
         try
         {
-            string? steamCmdPath = ResolveSteamCmdPath();
+            string? steamCmdPath = await ResolveSteamCmdPathAsync();
             if (steamCmdPath is null)
             {
                 SendToWeb("server_console", new { line = Ui("steamcmd.notInstalled") });

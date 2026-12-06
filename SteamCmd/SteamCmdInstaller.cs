@@ -13,19 +13,49 @@ public sealed record SteamCmdInstallResult(
     int? ExitCode = null);
 
 /// <summary>
+/// The side-effecting steps of an install. Tests replace them to avoid the network and real processes.
+/// </summary>
+internal sealed class SteamCmdInstallSteps
+{
+    public required Func<string, Action<int>?, CancellationToken, Task> DownloadArchive { get; init; }
+
+    /// <summary>Returns null when the extracted executable is trusted, otherwise the rejection reason.</summary>
+    public required Func<string, string?> VerifyExecutable { get; init; }
+
+    public required Func<string, string, CancellationToken, Task<SteamCmdInstallResult>> Bootstrap { get; init; }
+    public required Func<string, CancellationToken, Task> WaitForSelfUpdate { get; init; }
+    public required Action<string> StopProcessesIn { get; init; }
+}
+
+/// <summary>
 /// Downloads the official SteamCMD archive and runs its first-launch bootstrap.
 /// </summary>
 public static class SteamCmdInstaller
 {
     public const string DownloadUrl = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip";
+
+    /// <summary>
+    /// Written only after a successful bootstrap. Without it the install is incomplete:
+    /// the locator ignores the managed executable and the next install resumes the bootstrap.
+    /// </summary>
     public const string ReadyMarkerFileName = "steamcmd-ready.txt";
 
     private const int BootstrapMaxAttempts = 3;
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
-    private static readonly TimeSpan BootstrapTimeout = TimeSpan.FromMinutes(10);
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(2) };
+    private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan BootstrapTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan SelfUpdateTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan SelfUpdateStartGrace = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan SelfUpdateSettleGap = TimeSpan.FromSeconds(3);
+
+    private static readonly SteamCmdInstallSteps DefaultSteps = new()
+    {
+        DownloadArchive = DownloadArchiveAsync,
+        VerifyExecutable = SteamCmdSignature.Verify,
+        Bootstrap = BootstrapAsync,
+        WaitForSelfUpdate = WaitForSelfUpdateAsync,
+        StopProcessesIn = StopSteamCmdProcessesIn
+    };
 
     /// <summary>
     /// SteamCMD's first run hands off to its own updater and exits with code 7.
@@ -33,99 +63,192 @@ public static class SteamCmdInstaller
     /// </summary>
     public static bool ShouldRetryBootstrap(int? exitCode) => exitCode == 7;
 
-    public static async Task<SteamCmdInstallResult> InstallAsync(
+    /// <summary>
+    /// Installs SteamCMD into <paramref name="targetDirectory"/>.
+    /// Throws <see cref="OperationCanceledException"/> when <paramref name="cancellationToken"/> is cancelled.
+    /// </summary>
+    public static Task<SteamCmdInstallResult> InstallAsync(
         string targetDirectory,
         Action<SteamCmdInstallProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        InstallAsync(targetDirectory, progress, DefaultSteps, cancellationToken);
+
+    internal static async Task<SteamCmdInstallResult> InstallAsync(
+        string targetDirectory,
+        Action<SteamCmdInstallProgress>? progress,
+        SteamCmdInstallSteps steps,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(targetDirectory);
+        ArgumentNullException.ThrowIfNull(steps);
         Directory.CreateDirectory(targetDirectory);
 
         string executablePath = Path.Combine(targetDirectory, "steamcmd.exe");
         string markerPath = Path.Combine(targetDirectory, ReadyMarkerFileName);
-        if (File.Exists(executablePath))
+        if (File.Exists(executablePath) && File.Exists(markerPath))
+            return new SteamCmdInstallResult(true, executablePath, "SteamCMD is already installed.");
+
+        // A marker without its executable is stale; it must not mark a half-extracted install as ready.
+        TryDeleteFile(markerPath);
+
+        try
         {
-            if (File.Exists(markerPath))
-                return new SteamCmdInstallResult(true, executablePath, "SteamCMD is already installed.");
-        }
-        else
-        {
-            string archivePath = Path.Combine(
-                Path.GetTempPath(),
-                $"zomboidmanager-steamcmd-{Guid.NewGuid():N}.zip");
-            try
+            // An earlier install stopped before the marker was written. Finish it with the files on disk
+            // and download again if they fail the signature check or cannot be bootstrapped. The check
+            // also catches an executable that an earlier signature check rejected but could not delete.
+            if (File.Exists(executablePath)
+                && await Task.Run(() => steps.VerifyExecutable(executablePath), cancellationToken) is null)
             {
-                progress?.Invoke(new SteamCmdInstallProgress("download", 0));
-                await DownloadArchiveAsync(
-                    archivePath,
-                    percent => progress?.Invoke(new SteamCmdInstallProgress("download", percent)),
+                SteamCmdInstallResult resumed = await BootstrapWithRetriesAsync(
+                    executablePath,
+                    targetDirectory,
+                    progress,
+                    steps,
                     cancellationToken);
-
-                progress?.Invoke(new SteamCmdInstallProgress("extract", null));
-                if (!TryExtractArchive(archivePath, targetDirectory, out _, out string? error))
-                {
-                    TryDeleteFile(executablePath);
-                    return new SteamCmdInstallResult(false, null, error ?? "SteamCMD archive could not be extracted.");
-                }
+                if (resumed.Success || ShouldRetryBootstrap(resumed.ExitCode))
+                    return MarkReady(resumed, markerPath);
             }
-            catch (Exception ex)
-            {
+
+            SteamCmdInstallResult? downloadFailure = await DownloadAndExtractAsync(
+                executablePath,
+                targetDirectory,
+                progress,
+                steps,
+                cancellationToken);
+            if (downloadFailure is not null)
+                return downloadFailure;
+
+            SteamCmdInstallResult bootstrap = await BootstrapWithRetriesAsync(
+                executablePath,
+                targetDirectory,
+                progress,
+                steps,
+                cancellationToken);
+
+            // The executable was extracted by this call, so a hard failure leaves nothing worth resuming.
+            if (!bootstrap.Success && !ShouldRetryBootstrap(bootstrap.ExitCode))
                 TryDeleteFile(executablePath);
-                return new SteamCmdInstallResult(
-                    false,
-                    null,
-                    "SteamCMD could not be downloaded: " + ex.Message);
-            }
-            finally
-            {
-                TryDeleteFile(archivePath);
-            }
-        }
 
+            return MarkReady(bootstrap, markerPath);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The stub may already have handed off to its updater, which the bootstrap kill cannot reach.
+            steps.StopProcessesIn(targetDirectory);
+            throw;
+        }
+    }
+
+    private static async Task<SteamCmdInstallResult> BootstrapWithRetriesAsync(
+        string executablePath,
+        string targetDirectory,
+        Action<SteamCmdInstallProgress>? progress,
+        SteamCmdInstallSteps steps,
+        CancellationToken cancellationToken)
+    {
         SteamCmdInstallResult bootstrap = new(false, executablePath, "SteamCMD could not be started.");
         for (int attempt = 1; attempt <= BootstrapMaxAttempts; attempt++)
         {
+            // An uncancellable step, such as extraction, may have finished after a cancel; do not start a process then.
+            cancellationToken.ThrowIfCancellationRequested();
             progress?.Invoke(new SteamCmdInstallProgress("bootstrap", null));
-            bootstrap = await BootstrapAsync(
-                executablePath,
-                targetDirectory,
-                cancellationToken);
-            if (bootstrap.Success)
-                break;
+            bootstrap = await steps.Bootstrap(executablePath, targetDirectory, cancellationToken);
+            if (bootstrap.Success || !ShouldRetryBootstrap(bootstrap.ExitCode))
+                return bootstrap;
 
-            if (!ShouldRetryBootstrap(bootstrap.ExitCode))
+            if (attempt == BootstrapMaxAttempts)
                 break;
 
             progress?.Invoke(new SteamCmdInstallProgress("selfupdate", null));
-            await WaitForSelfUpdateAsync(targetDirectory, cancellationToken);
+            await steps.WaitForSelfUpdate(targetDirectory, cancellationToken);
         }
 
-        if (!bootstrap.Success)
+        return bootstrap with
         {
-            if (ShouldRetryBootstrap(bootstrap.ExitCode))
-            {
-                return new SteamCmdInstallResult(
-                    false,
-                    executablePath,
-                    "SteamCMD's first self-update did not finish. Try again in a moment.",
-                    bootstrap.ExitCode);
-            }
+            Message = "SteamCMD's first self-update did not finish. Try again in a moment."
+        };
+    }
 
-            TryDeleteFile(executablePath);
-            TryDeleteFile(markerPath);
+    private static SteamCmdInstallResult MarkReady(SteamCmdInstallResult bootstrap, string markerPath)
+    {
+        if (!bootstrap.Success)
             return bootstrap;
-        }
 
         try
         {
             File.WriteAllText(markerPath, DateTime.UtcNow.ToString("o"));
+            return bootstrap;
         }
-        catch
+        catch (Exception ex)
         {
-            // The install works without the marker; it only skips re-download next time.
+            return new SteamCmdInstallResult(
+                false,
+                bootstrap.ExecutablePath,
+                "SteamCMD started, but its install marker could not be written: " + ex.Message);
         }
+    }
 
-        return bootstrap;
+    /// <summary>
+    /// Returns null on success, otherwise the failure. Only a rejected signature deletes steamcmd.exe, which is
+    /// then the rejected new copy. A failed download or extraction leaves an existing executable in place; one
+    /// that an interrupted extraction left half-written fails the signature check on the next resume.
+    /// </summary>
+    private static async Task<SteamCmdInstallResult?> DownloadAndExtractAsync(
+        string executablePath,
+        string targetDirectory,
+        Action<SteamCmdInstallProgress>? progress,
+        SteamCmdInstallSteps steps,
+        CancellationToken cancellationToken)
+    {
+        string archivePath = Path.Combine(
+            Path.GetTempPath(),
+            $"zomboidmanager-steamcmd-{Guid.NewGuid():N}.zip");
+        try
+        {
+            progress?.Invoke(new SteamCmdInstallProgress("download", 0));
+            await steps.DownloadArchive(
+                archivePath,
+                percent => progress?.Invoke(new SteamCmdInstallProgress("download", percent)),
+                cancellationToken);
+
+            progress?.Invoke(new SteamCmdInstallProgress("extract", null));
+            (bool extracted, string? error) = await Task.Run(
+                () => ExtractAndVerify(archivePath, targetDirectory, steps.VerifyExecutable),
+                cancellationToken);
+            if (error is null)
+                return null;
+
+            if (extracted)
+                TryDeleteFile(executablePath);
+            return new SteamCmdInstallResult(false, null, error);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return new SteamCmdInstallResult(
+                false,
+                null,
+                "SteamCMD could not be downloaded: " + ex.Message);
+        }
+        finally
+        {
+            TryDeleteFile(archivePath);
+        }
+    }
+
+    /// <summary>Extracted is true once steamcmd.exe on disk is the copy from this archive.</summary>
+    private static (bool Extracted, string? Error) ExtractAndVerify(
+        string archivePath,
+        string targetDirectory,
+        Func<string, string?> verifyExecutable)
+    {
+        if (!TryExtractArchive(archivePath, targetDirectory, out string? executablePath, out string? error))
+            return (false, error ?? "SteamCMD archive could not be extracted.");
+
+        return (true, verifyExecutable(executablePath!));
     }
 
     public static bool TryExtractArchive(
@@ -170,6 +293,24 @@ public static class SteamCmdInstaller
     }
 
     private static async Task DownloadArchiveAsync(
+        string destinationPath,
+        Action<int>? reportPercent,
+        CancellationToken cancellationToken)
+    {
+        // HttpClient.Timeout stops at the response headers, so the body read needs its own deadline.
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(DownloadTimeout);
+        try
+        {
+            await DownloadArchiveCoreAsync(destinationPath, reportPercent, timeoutCts.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("the download did not finish in time.");
+        }
+    }
+
+    private static async Task DownloadArchiveCoreAsync(
         string destinationPath,
         Action<int>? reportPercent,
         CancellationToken cancellationToken)
@@ -227,6 +368,7 @@ public static class SteamCmdInstaller
             WorkingDirectory = workingDirectory
         };
 
+        cancellationToken.ThrowIfCancellationRequested();
         using var process = new Process { StartInfo = startInfo };
         try
         {
@@ -254,35 +396,8 @@ public static class SteamCmdInstaller
         }
         catch (OperationCanceledException)
         {
-            try
-            {
-                if (!process.HasExited)
-                    process.Kill(entireProcessTree: true);
-            }
-            catch
-            {
-                // The timeout result is reported even if the process cannot be killed.
-            }
-
-            try
-            {
-                await process.WaitForExitAsync(CancellationToken.None)
-                    .WaitAsync(TimeSpan.FromSeconds(10));
-            }
-            catch
-            {
-                // Check the process state below.
-            }
-
-            bool stillRunning;
-            try
-            {
-                stillRunning = !process.HasExited;
-            }
-            catch
-            {
-                stillRunning = true;
-            }
+            bool stillRunning = await KillAndWaitAsync(process);
+            cancellationToken.ThrowIfCancellationRequested();
 
             return new SteamCmdInstallResult(
                 false,
@@ -302,6 +417,39 @@ public static class SteamCmdInstaller
         }
 
         return new SteamCmdInstallResult(true, executablePath, "SteamCMD is ready.", 0);
+    }
+
+    /// <summary>Kills the process tree and returns true if it is still running afterwards.</summary>
+    private static async Task<bool> KillAndWaitAsync(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+                process.Kill(entireProcessTree: true);
+        }
+        catch
+        {
+            // The state is checked below.
+        }
+
+        try
+        {
+            await process.WaitForExitAsync(CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        catch
+        {
+            // The state is checked below.
+        }
+
+        try
+        {
+            return !process.HasExited;
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     private static async Task WaitForSelfUpdateAsync(
@@ -327,12 +475,51 @@ public static class SteamCmdInstaller
         }
     }
 
-    private static bool IsSteamCmdRunningFrom(string normalizedDirectory)
+    private static bool IsSteamCmdRunningFrom(string normalizedDirectory) =>
+        VisitSteamCmdProcessesIn(normalizedDirectory, _ => true);
+
+    /// <summary>Kills every steamcmd process started from the directory, synchronously.</summary>
+    public static void StopSteamCmdProcessesIn(string targetDirectory)
     {
+        string normalizedDirectory;
+        try
+        {
+            normalizedDirectory = Path.GetFullPath(targetDirectory);
+        }
+        catch
+        {
+            return;
+        }
+
+        VisitSteamCmdProcessesIn(normalizedDirectory, process =>
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch
+            {
+                // A process that cannot be stopped is left to finish on its own.
+            }
+
+            return false;
+        });
+    }
+
+    /// <summary>
+    /// Calls <paramref name="visit"/> for each steamcmd process started from the directory.
+    /// Stops and returns true as soon as <paramref name="visit"/> returns true.
+    /// </summary>
+    private static bool VisitSteamCmdProcessesIn(string normalizedDirectory, Func<Process, bool> visit)
+    {
+        bool stopped = false;
         foreach (Process process in Process.GetProcessesByName("steamcmd"))
         {
             try
             {
+                if (stopped)
+                    continue;
+
                 string? processPath = process.MainModule?.FileName;
                 if (string.IsNullOrWhiteSpace(processPath))
                     continue;
@@ -342,9 +529,10 @@ public static class SteamCmdInstaller
                     && string.Equals(
                         Path.GetFullPath(processDirectory),
                         normalizedDirectory,
-                        StringComparison.OrdinalIgnoreCase))
+                        StringComparison.OrdinalIgnoreCase)
+                    && visit(process))
                 {
-                    return true;
+                    stopped = true;
                 }
             }
             catch
@@ -357,7 +545,7 @@ public static class SteamCmdInstaller
             }
         }
 
-        return false;
+        return stopped;
     }
 
     private static void TryDeleteFile(string path)
