@@ -474,7 +474,7 @@
     "settings.title": "Serververbindung & Pfade",
     "settings.langTitle": "Sprache / Language",
     "settings.langLabel": "App-Sprache",
-    "settings.pathsTitle": "Pfade",
+    "settings.pathsTitle": "Dateien & Ordner",
     "settings.serverFolder": "Server-Ordner",
     "settings.serverPlaceholder": "Ordner mit StartServer64.bat",
     "settings.zomboidFolder": "Zomboid Daten-Ordner",

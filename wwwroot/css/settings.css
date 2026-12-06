@@ -18,7 +18,7 @@
 }
 
 .settings-hero {
-  padding: 16px 20px;
+  padding: 14px 20px;
   background:
     radial-gradient(560px 220px at 0% 0%, rgba(var(--accent-rgb), 0.14), transparent 70%),
     var(--bg-card);
@@ -49,16 +49,14 @@
 .settings-lang-field {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  color: var(--text-secondary);
-  font-size: 13px;
+  gap: 10px;
   white-space: nowrap;
 }
 
-.settings-lang-field .icon {
-  width: 16px;
-  height: 16px;
-  color: var(--accent);
+.settings-lang-label {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .settings-hero-actions #save-all-settings-btn {
@@ -108,21 +106,6 @@
   font-size: 13px;
 }
 
-.settings-subgrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.settings-subgrid .form-field {
-  min-width: 0;
-}
-
-.settings-subgrid .path-hint-row {
-  margin-top: 2px;
-  margin-bottom: 0;
-}
-
 .settings-rcon-card .form-grid {
   margin-bottom: 0;
 }
@@ -138,18 +121,12 @@
 }
 
 @container settings (min-width: 1020px) {
-.settings-grid {
+  .settings-grid {
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     align-items: stretch;
   }
 
-.settings-test-strip {
+  .settings-test-strip {
     margin-top: auto;
-  }
-}
-
-@container settings (max-width: 580px) {
-.settings-subgrid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
