@@ -232,7 +232,7 @@ public partial class MainForm
                 SendToWeb("server_console", new { line = message });
 
             await Task.Delay(2000);
-            PzServerProcessLookupResult remaining = _serverProcessManager.LookupRunningServer();
+            PzServerProcessLookupResult remaining = _serverProcessManager.LookupOwnedServer();
             if (remaining.Status != PzServerProcessLookupStatus.Missing)
             {
                 string failed = Ui("server.stopUnverified");
@@ -297,7 +297,7 @@ public partial class MainForm
 
         await Task.Delay(15000);
 
-        PzServerProcessLookupResult lookup = _serverProcessManager.LookupRunningServer();
+        PzServerProcessLookupResult lookup = _serverProcessManager.LookupOwnedServer();
         if (lookup.Status == PzServerProcessLookupStatus.Indeterminate)
         {
             string unverified = Ui("steamcmd.stopUnverified");
@@ -311,7 +311,7 @@ public partial class MainForm
                 SendToWeb("server_console", new { line = message });
 
             await Task.Delay(2000);
-            lookup = _serverProcessManager.LookupRunningServer();
+            lookup = _serverProcessManager.LookupOwnedServer();
             if (lookup.Status != PzServerProcessLookupStatus.Missing)
             {
                 string unverified = Ui("steamcmd.stopUnverified");

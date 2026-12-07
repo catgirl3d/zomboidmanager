@@ -1172,7 +1172,7 @@ public partial class MainForm
             return false;
         }
 
-        PzServerProcessLookupResult lookup = _serverProcessManager.LookupRunningServer();
+        PzServerProcessLookupResult lookup = _serverProcessManager.LookupOwnedServer();
         if (lookup.Status == PzServerProcessLookupStatus.Indeterminate)
         {
             message = Ui("modAdd.stopUnverified");

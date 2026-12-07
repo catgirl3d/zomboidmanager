@@ -258,7 +258,7 @@ public partial class MainForm
         Mirror(Ui("restart.waitingCleanShutdown"));
         await Task.Delay(TimeSpan.FromSeconds(15), CancellationToken.None);
 
-        PzServerProcessLookupResult lookup = _serverProcessManager.LookupRunningServer();
+        PzServerProcessLookupResult lookup = _serverProcessManager.LookupOwnedServer();
         if (lookup.Status == PzServerProcessLookupStatus.Indeterminate)
         {
             string unverified = Ui("restart.stopUnverified");
@@ -273,7 +273,7 @@ public partial class MainForm
                 Mirror(message);
 
             await Task.Delay(2000);
-            lookup = _serverProcessManager.LookupRunningServer();
+            lookup = _serverProcessManager.LookupOwnedServer();
             if (lookup.Status != PzServerProcessLookupStatus.Missing)
             {
                 string unverified = Ui("restart.stopUnverified");
