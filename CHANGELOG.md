@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.2.1 (unreleased)
+
+### Fixed
+- **Multiple servers on one machine** — Stop, Restart, and close now only terminate the server configured in the manager: a second Project Zomboid server in another folder keeps running and no longer counts as this server's online status. Switching to a new server folder without a recognizable launcher also drops the previous StartServer.bat from the ownership check.
+
 ## v1.2.0 — 2026-12-06
 
 ### New

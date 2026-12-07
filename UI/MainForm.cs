@@ -125,7 +125,7 @@ public partial class MainForm : Form
         _serverBootMonitor = new ServerBootMonitor(
             BuildServerBootOptions(),
             () => DateTime.UtcNow,
-            launchedAfterUtc => _serverProcessManager.LookupRunningServer(launchedAfterUtc),
+            launchedAfterUtc => _serverProcessManager.LookupOwnedServer(launchedAfterUtc),
             ProbeServerReadinessAsync);
         _serverBootMonitor.Changed += OnServerBootSnapshotChanged;
         _serverBootMonitor.ProcessExited += OnServerBootProcessExited;
@@ -970,7 +970,7 @@ public partial class MainForm : Form
                         SendToWeb("server_console", new { line = message });
 
                     await Task.Delay(2000);
-                    PzServerProcessLookupResult remaining = _serverProcessManager.LookupRunningServer();
+                    PzServerProcessLookupResult remaining = _serverProcessManager.LookupOwnedServer();
                     if (remaining.Status != PzServerProcessLookupStatus.Missing)
                     {
                         MessageBox.Show(
