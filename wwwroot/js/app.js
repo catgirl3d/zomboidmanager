@@ -704,7 +704,7 @@
     if (el) {
       el.textContent = text;
     }
-    if (text) {
+    if (text && payload?.silent !== true) {
       showToast(text, payload?.success !== false);
     }
   }

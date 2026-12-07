@@ -53,6 +53,38 @@ describe("C# message router characterization", () => {
     assert.match(await app.page.locator("#toast").getAttribute("class"), /toast-success/);
   });
 
+  test("mod_update_check_result silent scheduled check updates the label without a toast", async () => {
+    await app.send({
+      type: "mod_update_check_result",
+      payload: {
+        success: true,
+        fromManual: false,
+        updated: false,
+        message: "No updates",
+        silent: true
+      }
+    });
+
+    assert.equal(await app.text("#mod-restart-check-result"), "No updates");
+    assert.equal(await app.page.locator("#toast").isVisible(), false);
+  });
+
+  test("mod_update_check_result manual check still shows a toast", async () => {
+    await app.send({
+      type: "mod_update_check_result",
+      payload: {
+        success: true,
+        fromManual: true,
+        updated: false,
+        message: "No updates",
+        silent: false
+      }
+    });
+
+    assert.equal(await app.text("#mod-restart-check-result"), "No updates");
+    assert.equal(await app.page.locator("#toast").isVisible(), true);
+  });
+
   test("ini_file_selected updates the config path", async () => {
     await app.send({
       type: "ini_file_selected",

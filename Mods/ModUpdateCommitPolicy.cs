@@ -23,6 +23,9 @@ public static class ModUpdateCommitPolicy
 
     public static bool RequiresNewLaunch(bool? overrideValue) => overrideValue ?? true;
 
+    public static bool ShouldAnnouncePendingUpdate(string? lastNotifiedMods, string currentMods) =>
+        !string.Equals(lastNotifiedMods, currentMods, StringComparison.Ordinal);
+
     public static bool ShouldCommitDeferred(
         ServerBootState state,
         long launchId,

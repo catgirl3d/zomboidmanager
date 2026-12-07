@@ -7,6 +7,7 @@ namespace ZomboidManager;
 public class ServerProcessManager
 {
     private Process? _managedProcess;
+    private string? _configuredServerDirectory;
     private string? _serverWorkingDirectory;
     private string? _lastStartBatPath;
     private readonly HashSet<int> _launchedConsolePids = new();
@@ -61,8 +62,7 @@ public class ServerProcessManager
         string? batPath;
         lock (_sync)
         {
-            serverDir = _serverWorkingDirectory;
-            batPath = _lastStartBatPath;
+            (serverDir, batPath) = GetServerContextNoLock();
         }
 
         return string.IsNullOrWhiteSpace(serverDir) && string.IsNullOrWhiteSpace(batPath)
@@ -76,8 +76,7 @@ public class ServerProcessManager
         string? batPath;
         lock (_sync)
         {
-            serverDir = _serverWorkingDirectory;
-            batPath = _lastStartBatPath;
+            (serverDir, batPath) = GetServerContextNoLock();
         }
 
         PzServerProcessInfo? newest = null;
@@ -200,9 +199,8 @@ public class ServerProcessManager
         lock (_sync)
         {
             _managedProcess = process;
-            _serverWorkingDirectory = workingDir;
-            _lastStartBatPath = batFilePath;
             _launchedConsolePids.Add(process.Id);
+            SetLaunchContext(workingDir, batFilePath);
         }
 
         process.EnableRaisingEvents = true;
@@ -316,8 +314,7 @@ public class ServerProcessManager
         string? batPath;
         lock (_sync)
         {
-            serverDir = _serverWorkingDirectory;
-            batPath = _lastStartBatPath;
+            (serverDir, batPath) = GetServerContextNoLock();
         }
 
         StopManagedProcess();
@@ -366,8 +363,7 @@ public class ServerProcessManager
         lock (_sync)
         {
             launched = new HashSet<int>(_launchedConsolePids);
-            batPath = _lastStartBatPath;
-            serverDir = _serverWorkingDirectory;
+            (serverDir, batPath) = GetServerContextNoLock();
         }
 
         try
@@ -420,9 +416,10 @@ public class ServerProcessManager
     {
         lock (_sync)
         {
-            _serverWorkingDirectory = string.IsNullOrWhiteSpace(serverPath)
+            _configuredServerDirectory = string.IsNullOrWhiteSpace(serverPath)
                 ? null
                 : serverPath.Trim();
+            _serverWorkingDirectory = _configuredServerDirectory;
             _lastStartBatPath = null;
 
             if (string.IsNullOrWhiteSpace(startBatNameOrPath))
@@ -431,17 +428,34 @@ public class ServerProcessManager
             string bat = startBatNameOrPath.Trim();
             if (Path.IsPathRooted(bat))
                 _lastStartBatPath = bat;
-            else if (!string.IsNullOrWhiteSpace(_serverWorkingDirectory))
-                _lastStartBatPath = Path.Combine(_serverWorkingDirectory, bat);
+            else if (_configuredServerDirectory is not null)
+                _lastStartBatPath = Path.Combine(_configuredServerDirectory, bat);
         }
     }
+
+    /// <summary>
+    /// Records the directory and start script used for a launch. A configured
+    /// server directory, when present, stays the ownership source of truth even
+    /// if the BAT lives outside it.
+    /// </summary>
+    internal void SetLaunchContext(string workingDirectory, string batFilePath)
+    {
+        lock (_sync)
+        {
+            _serverWorkingDirectory = workingDirectory;
+            _lastStartBatPath = batFilePath;
+        }
+    }
+
+    private (string? ServerDirectory, string? StartBatPath) GetServerContextNoLock() =>
+        (_configuredServerDirectory ?? _serverWorkingDirectory, _lastStartBatPath);
 
     internal (string? ServerDirectory, string? StartBatPath) ConfiguredContext
     {
         get
         {
             lock (_sync)
-                return (_serverWorkingDirectory, _lastStartBatPath);
+                return GetServerContextNoLock();
         }
     }
 
@@ -451,8 +465,8 @@ public class ServerProcessManager
     {
         lock (_sync)
         {
-            serverDir ??= _serverWorkingDirectory;
-            batPath ??= _lastStartBatPath;
+            if (serverDir is null && batPath is null)
+                (serverDir, batPath) = GetServerContextNoLock();
         }
 
         Process[] javaProcesses = Process.GetProcessesByName("java");
@@ -526,27 +540,118 @@ public class ServerProcessManager
         if (ContainsPzFingerprint(path))
             return true;
 
-        return IsUnderDirectory(path, serverDir);
+        return IsServerExecutable(path, serverDir);
     }
 
-    private static bool IsUnderDirectory(string? path, string? directory)
+    private static readonly string[] BundledJavaPaths =
     {
-        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(directory))
+        @"jre64\bin\java.exe",
+        @"jre64\bin\javaw.exe",
+        @"jre\bin\java.exe",
+        @"jre\bin\javaw.exe"
+    };
+
+    /// <summary>
+    /// True for an executable under the server directory. A server at a volume root cannot own
+    /// the whole volume, so there only its bundled Java identifies it.
+    /// </summary>
+    private static bool IsServerExecutable(string? path, string? directory)
+    {
+        if (IsUnderDirectory(path, directory))
+            return true;
+
+        if (!TryGetNormalizedPath(directory, out string normalizedDirectory)
+            || !TryGetNormalizedPath(path, out string normalizedPath))
+        {
+            return false;
+        }
+
+        return BundledJavaPaths.Any(relative => string.Equals(
+            normalizedPath,
+            Path.Combine(normalizedDirectory, relative),
+            StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool TryGetNormalizedPath(string? path, out string normalizedPath)
+    {
+        normalizedPath = string.Empty;
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path))
             return false;
 
         try
         {
-            string normalizedDirectory = Path.GetFullPath(directory)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            string normalizedPath = Path.GetFullPath(path);
-            return normalizedPath.StartsWith(
-                normalizedDirectory + Path.DirectorySeparatorChar,
-                StringComparison.OrdinalIgnoreCase);
+            normalizedPath = Path.GetFullPath(path);
+            return true;
         }
         catch
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// A drive root or UNC share root is never a usable ownership directory:
+    /// owning it would claim every process on the volume.
+    /// </summary>
+    private static bool IsUsableOwnershipDirectory(string? directory)
+    {
+        if (!TryGetNormalizedPath(directory, out string normalizedDirectory))
+            return false;
+
+        normalizedDirectory = normalizedDirectory.TrimEnd(
+            Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (normalizedDirectory.Length == 0)
+            return false;
+
+        try
+        {
+            string? root = Path.GetPathRoot(normalizedDirectory);
+            return !string.IsNullOrEmpty(root)
+                && !string.Equals(
+                    normalizedDirectory,
+                    root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsUnderDirectory(string? path, string? directory)
+    {
+        if (!IsUsableOwnershipDirectory(directory)
+            || !TryGetNormalizedPath(directory, out string normalizedDirectory)
+            || !TryGetNormalizedPath(path, out string normalizedPath))
+        {
+            return false;
+        }
+
+        normalizedDirectory = normalizedDirectory.TrimEnd(
+            Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return normalizedPath.StartsWith(
+            normalizedDirectory + Path.DirectorySeparatorChar,
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsSameOrUnderDirectory(string? path, string? directory)
+    {
+        if (!IsUsableOwnershipDirectory(directory)
+            || !TryGetNormalizedPath(directory, out string normalizedDirectory)
+            || !TryGetNormalizedPath(path, out string normalizedPath))
+        {
+            return false;
+        }
+
+        normalizedDirectory = normalizedDirectory.TrimEnd(
+            Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        normalizedPath = normalizedPath.TrimEnd(
+            Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        return string.Equals(normalizedPath, normalizedDirectory, StringComparison.OrdinalIgnoreCase)
+            || normalizedPath.StartsWith(
+                normalizedDirectory + Path.DirectorySeparatorChar,
+                StringComparison.OrdinalIgnoreCase);
     }
 
     private bool IsOwnedByThisServer(
@@ -577,14 +682,19 @@ public class ServerProcessManager
         string? serverDir,
         string? batPath)
     {
+        bool ownsServerDirectory = IsServerExecutable(imagePath, serverDir)
+            || IsServerExecutable(executablePath, serverDir)
+            || CommandLineReferencesDirectory(commandLine, serverDir);
+        if (ownsServerDirectory)
+            return true;
+
         string? batDirectory = GetRootedDirectory(batPath);
-        return IsUnderDirectory(imagePath, serverDir)
-            || IsUnderDirectory(executablePath, serverDir)
-            || IsUnderDirectory(imagePath, batDirectory)
-            || IsUnderDirectory(executablePath, batDirectory)
-            || CommandLineContainsPath(commandLine, batPath)
-            || CommandLineContainsPath(commandLine, batDirectory)
-            || CommandLineContainsPath(commandLine, serverDir);
+        bool ownsBatContext = string.IsNullOrWhiteSpace(serverDir)
+            && (IsServerExecutable(imagePath, batDirectory)
+                || IsServerExecutable(executablePath, batDirectory)
+                || CommandLineReferencesDirectory(commandLine, batDirectory));
+
+        return ownsBatContext || CommandLineReferencesFile(commandLine, batPath);
     }
 
     private static string? GetRootedDirectory(string? path)
@@ -595,30 +705,120 @@ public class ServerProcessManager
         return Path.GetDirectoryName(path);
     }
 
-    private static bool CommandLineContainsPath(string? commandLine, string? path)
+    private static bool CommandLineReferencesFile(string? commandLine, string? filePath)
     {
-        if (string.IsNullOrWhiteSpace(commandLine) || string.IsNullOrWhiteSpace(path))
-            return false;
-
-        string needle = path.TrimEnd('\\', '/');
-        if (needle.Length == 0)
-            return false;
-
-        int index = commandLine.IndexOf(needle, StringComparison.OrdinalIgnoreCase);
-        while (index >= 0)
+        if (string.IsNullOrWhiteSpace(commandLine)
+            || !TryGetNormalizedPath(filePath, out string normalizedFile))
         {
-            bool startsAtBoundary = index == 0
-                || commandLine[index - 1] is '"' or ';' or ' ' or '\t' or '=';
-            int end = index + needle.Length;
-            bool endsAtBoundary = end == commandLine.Length
-                || commandLine[end] is '\\' or '/' or '"' or ';' or ' ' or '\t';
-            if (startsAtBoundary && endsAtBoundary)
-                return true;
+            return false;
+        }
 
-            index = commandLine.IndexOf(needle, index + 1, StringComparison.OrdinalIgnoreCase);
+        foreach (string token in SplitCommandLineTokens(commandLine))
+        {
+            string? candidate = GetCommandLinePathCandidate(token);
+            if (candidate is null || candidate.Contains('*'))
+                continue;
+
+            if (TryGetNormalizedPath(candidate, out string normalizedCandidate)
+                && string.Equals(normalizedCandidate, normalizedFile, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
         }
 
         return false;
+    }
+
+    private static bool CommandLineReferencesDirectory(string? commandLine, string? directory)
+    {
+        if (string.IsNullOrWhiteSpace(commandLine) || !IsUsableOwnershipDirectory(directory))
+            return false;
+
+        foreach (string token in SplitCommandLineTokens(commandLine))
+        {
+            string? value = GetCommandLinePathCandidate(token);
+            if (value is null)
+                continue;
+
+            // A quoted classpath keeps its ';'-separated entries in one token.
+            foreach (string entry in value.Split(
+                ';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                string candidate = entry;
+                int wildcardIndex = candidate.IndexOf('*');
+                if (wildcardIndex >= 0)
+                {
+                    candidate = candidate[..wildcardIndex].TrimEnd(
+                        Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                }
+
+                if (IsSameOrUnderDirectory(candidate, directory))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static List<string> SplitCommandLineTokens(string commandLine)
+    {
+        var tokens = new List<string>();
+        var token = new StringBuilder();
+        bool inQuotes = false;
+
+        for (int i = 0; i < commandLine.Length; i++)
+        {
+            char ch = commandLine[i];
+            if (ch == '"')
+            {
+                // cmd wraps a script path as ""path"": a doubled quote before text opens one quoted span.
+                if (!inQuotes
+                    && i + 2 < commandLine.Length
+                    && commandLine[i + 1] == '"'
+                    && commandLine[i + 2] is not (' ' or '\t' or ';' or '"'))
+                {
+                    i++;
+                }
+
+                inQuotes = !inQuotes;
+                continue;
+            }
+
+            if (!inQuotes && ch is ' ' or '\t' or ';')
+            {
+                if (token.Length > 0)
+                {
+                    tokens.Add(token.ToString());
+                    token.Clear();
+                }
+                continue;
+            }
+
+            token.Append(ch);
+        }
+
+        if (token.Length > 0)
+            tokens.Add(token.ToString());
+
+        return tokens;
+    }
+
+    private static string? GetCommandLinePathCandidate(string token)
+    {
+        string candidate = token.Trim();
+        if (candidate.Length == 0)
+            return null;
+
+        if (candidate[0] == '-')
+        {
+            int equalsIndex = candidate.IndexOf('=');
+            if (equalsIndex < 0 || equalsIndex + 1 >= candidate.Length)
+                return null;
+
+            candidate = candidate[(equalsIndex + 1)..].Trim();
+        }
+
+        return candidate.Length == 0 ? null : candidate;
     }
 
     private static bool LooksLikePzServerCommandLine(string? commandLine, string? serverDir, string? batPath)
@@ -649,10 +849,10 @@ public class ServerProcessManager
         if (string.IsNullOrWhiteSpace(commandLine))
             return false;
 
-        if (CommandLineContainsPath(commandLine, batPath))
+        if (CommandLineReferencesFile(commandLine, batPath))
             return true;
 
-        return CommandLineContainsPath(commandLine, serverDir)
+        return CommandLineReferencesDirectory(commandLine, serverDir)
             && (commandLine.Contains("StartServer", StringComparison.OrdinalIgnoreCase)
                 || commandLine.Contains("ProjectZomboid", StringComparison.OrdinalIgnoreCase));
     }

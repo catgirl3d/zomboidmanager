@@ -638,6 +638,7 @@ public partial class MainForm
                 {
                     success = true,
                     fromManual,
+                    silent = !fromManual,
                     updated = false,
                     mods = Array.Empty<string>(),
                     message = Ui("mods.noWorkshopIds")
@@ -664,6 +665,7 @@ public partial class MainForm
                 {
                     success = true,
                     fromManual,
+                    silent = !fromManual,
                     updated = false,
                     mods = Array.Empty<string>(),
                     message = Ui("mods.noUpdates")
@@ -719,9 +721,10 @@ public partial class MainForm
 
             if (updated.Count == 0)
             {
-                _lastNotifiedAutoRestartMods = null;
+                // A failed Steam query has no state: keep the pending notice deduplicated.
                 if (check.HasState)
                 {
+                    _lastNotifiedAutoRestartMods = null;
                     check.Commit(msg => SendToWeb("log", msg));
                     _deferredModUpdateCheck = null;
                 }
@@ -729,6 +732,7 @@ public partial class MainForm
                 {
                     success = true,
                     fromManual,
+                    silent = !fromManual,
                     updated = false,
                     mods = Array.Empty<string>(),
                     message = Ui("mods.noUpdates")
@@ -763,15 +767,23 @@ public partial class MainForm
                 return;
             }
 
-            SendToWeb("mod_update_check_result", new
+            bool suppressPendingNotice = auto
+                && !fromManual
+                && _deferredModUpdateCheck is not null
+                && !ModUpdateCommitPolicy.ShouldAnnouncePendingUpdate(_lastNotifiedAutoRestartMods, joined);
+
+            if (!suppressPendingNotice)
             {
-                success = true,
-                fromManual,
-                updated = true,
-                mods = updated.ToList(),
-                message = Ui("mods.updated", joined)
-            });
-            SendToWeb("log", Ui("mods.workshopUpdatesDetected", joined));
+                SendToWeb("mod_update_check_result", new
+                {
+                    success = true,
+                    fromManual,
+                    updated = true,
+                    mods = updated.ToList(),
+                    message = Ui("mods.updated", joined)
+                });
+                SendToWeb("log", Ui("mods.workshopUpdatesDetected", joined));
+            }
 
             if (auto)
             {
@@ -1330,7 +1342,7 @@ public partial class MainForm
         if (updatedMods.Count > 0)
         {
             string modsJoined = string.Join(", ", updatedMods);
-            if (!string.Equals(_lastNotifiedAutoRestartMods, modsJoined, StringComparison.Ordinal))
+            if (ModUpdateCommitPolicy.ShouldAnnouncePendingUpdate(_lastNotifiedAutoRestartMods, modsJoined))
             {
                 _lastNotifiedAutoRestartMods = modsJoined;
                 _ = NotifyDiscordEventAsync(
