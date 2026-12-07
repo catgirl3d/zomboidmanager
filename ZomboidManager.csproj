@@ -57,6 +57,7 @@
     <PackageReference Include="CoreRCON" Version="5.4.2" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.11" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4129.50" />
+    <PackageReference Include="System.Management" Version="10.0.15" />
     <PackageReference Include="System.Text.Json" Version="10.0.10" />
   </ItemGroup>
 

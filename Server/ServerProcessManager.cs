@@ -1,6 +1,6 @@
 using System.Diagnostics;
+using System.Management;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace ZomboidManager;
 
@@ -13,6 +13,7 @@ public class ServerProcessManager
     private readonly HashSet<int> _launchedConsolePids = new();
     private readonly object _sync = new();
     private readonly WmicFieldCache _wmicCache = new();
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(2);
 
     public event Action<string>? LogReceived;
     public event Action<int, long>? ProcessExited;
@@ -511,7 +512,7 @@ public class ServerProcessManager
         }
         catch
         {
-            // Access denied for some system processes — fall through to WMIC.
+            // Access denied for some system processes — fall through to WMI.
         }
 
         if (LooksLikePzServerPath(imagePath, serverDir))
@@ -667,7 +668,7 @@ public class ServerProcessManager
         }
         catch
         {
-            // Access denied — fall through to WMIC.
+            // Access denied — fall through to WMI.
         }
 
         string? commandLine = ReadWmicField(process.Id, startedUtc, "CommandLine").Value;
@@ -871,59 +872,46 @@ public class ServerProcessManager
             DateTime.UtcNow,
             () => ProbeWmicField(pid, field));
 
-    private static WmicFieldResult ProbeWmicField(int pid, string fieldName)
+    internal static WmicFieldResult ProbeWmicField(int pid, string fieldName)
     {
         try
         {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "wmic",
-                Arguments = $"process where processid={pid} get {fieldName} /VALUE",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8
-            };
+            // A hung WMI service must not block Start, Stop or close, and connecting has no
+            // reliable time-out of its own, so the whole query is bounded from outside.
+            Task<WmicFieldResult> query = Task.Factory.StartNew(
+                () => QueryProcessField(pid, fieldName),
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
 
-            using Process? probe = Process.Start(psi);
-            if (probe is null)
-                return new WmicFieldResult(null, true);
-
-            Task<string> outputTask = probe.StandardOutput.ReadToEndAsync();
-            _ = probe.StandardError.ReadToEndAsync();
-            if (!probe.WaitForExit(2000))
-            {
-                try { probe.Kill(); } catch { /* best effort */ }
-                return new WmicFieldResult(null, true);
-            }
-
-            if (!outputTask.Wait(1000))
-            {
-                try { probe.Kill(); } catch { /* best effort */ }
-                return new WmicFieldResult(null, true);
-            }
-
-            string output = outputTask.GetAwaiter().GetResult();
-            if (probe.ExitCode != 0 && string.IsNullOrWhiteSpace(output))
-                return new WmicFieldResult(null, true);
-
-            Regex regex = new(
-                $"^{Regex.Escape(fieldName)}=(.*)$",
-                RegexOptions.IgnoreCase | RegexOptions.Multiline);
-            Match match = regex.Match(output);
-            if (!match.Success)
-                return new WmicFieldResult(null, false);
-
-            string value = match.Groups[1].Value.Trim();
-            return new WmicFieldResult(
-                string.IsNullOrWhiteSpace(value) ? null : value,
-                false);
+            return query.Wait(ProbeTimeout)
+                ? query.Result
+                : new WmicFieldResult(null, true);
         }
         catch
         {
             return new WmicFieldResult(null, true);
         }
+    }
+
+    private static WmicFieldResult QueryProcessField(int pid, string fieldName)
+    {
+        // WMI is queried directly: the wmic.exe front end is no longer part of Windows 11.
+        using var searcher = new ManagementObjectSearcher(
+            $"SELECT {fieldName} FROM Win32_Process WHERE ProcessId = {pid}");
+        searcher.Options.Timeout = ProbeTimeout;
+        using ManagementObjectCollection matches = searcher.Get();
+
+        foreach (ManagementBaseObject match in matches)
+        {
+            using (match)
+            {
+                string? value = (match[fieldName] as string)?.Trim();
+                return new WmicFieldResult(string.IsNullOrEmpty(value) ? null : value, false);
+            }
+        }
+
+        return new WmicFieldResult(null, false);
     }
 
     private static void RunTaskKill(int pid)
