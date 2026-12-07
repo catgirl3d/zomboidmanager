@@ -61,6 +61,16 @@ npm install
 npm run test:js
 ```
 
+## UI playground
+
+A dev-only page for working on the Web UI without the C# host: the real `wwwroot/index.html` runs in Edge/Chrome with a fake WebView2 bridge, mocked host data, and a small panel for switching server scenarios.
+
+```powershell
+npm run ui:playground
+```
+
+Open the printed `http://127.0.0.1:5179/` URL. The panel highlights host actions the mock does not answer yet ("unmocked"), so extending mock data starts in `dev/playground/bridge.js` and `dev/playground/scenarios.js`. Nothing under `dev/` is embedded into the app EXE.
+
 ## Sensitive data
 
 - Real `config.json` (paths, RCON password, Discord webhook) must **never** be committed.

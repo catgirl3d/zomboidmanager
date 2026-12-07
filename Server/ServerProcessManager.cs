@@ -11,7 +11,7 @@ public class ServerProcessManager
     private string? _lastStartBatPath;
     private readonly HashSet<int> _launchedConsolePids = new();
     private readonly object _sync = new();
-    private readonly Dictionary<int, (DateTime StartedUtc, string? CommandLine)> _commandLineCache = new();
+    private readonly WmicFieldCache _wmicCache = new();
 
     public event Action<string>? LogReceived;
     public event Action<int, long>? ProcessExited;
@@ -77,8 +77,10 @@ public class ServerProcessManager
             {
                 try
                 {
+                    DateTime startedUtc = TryGetStartTimeUtc(javaProcess);
                     bool isPzServer = TryClassifyPzServerJavaProcess(
                         javaProcess,
+                        startedUtc,
                         serverDir,
                         batPath,
                         out bool processInspectionFailed);
@@ -87,7 +89,6 @@ public class ServerProcessManager
                     if (!isPzServer)
                         continue;
 
-                    DateTime startedUtc = TryGetStartTimeUtc(javaProcess);
                     if (launchedAfterUtc.HasValue)
                     {
                         if (startedUtc == DateTime.MinValue)
@@ -100,7 +101,7 @@ public class ServerProcessManager
                             continue;
                     }
 
-                    string? commandLine = TryGetCachedCommandLine(javaProcess.Id, startedUtc);
+                    string? commandLine = ReadWmicField(javaProcess.Id, startedUtc, "CommandLine").Value;
                     var candidate = new PzServerProcessInfo(javaProcess.Id, startedUtc, commandLine);
                     if (newest is null
                         || newest.StartedUtc == DateTime.MinValue
@@ -139,32 +140,6 @@ public class ServerProcessManager
         {
             return DateTime.MinValue;
         }
-    }
-
-    private string? TryGetCachedCommandLine(int pid, DateTime startedUtc)
-    {
-        lock (_sync)
-        {
-            if (_commandLineCache.TryGetValue(pid, out var cached)
-                && cached.StartedUtc == startedUtc)
-            {
-                return cached.CommandLine;
-            }
-        }
-
-        string? commandLine = TryGetWmicField(pid, "CommandLine", out bool failed);
-
-        if (failed || commandLine is null)
-            return commandLine;
-
-        lock (_sync)
-        {
-            if (_commandLineCache.Count > 64)
-                _commandLineCache.Clear();
-            _commandLineCache[pid] = (startedUtc, commandLine);
-        }
-
-        return commandLine;
     }
 
     public Process StartServer(string batFilePath, bool embedConsole = true, long launchId = 0)
@@ -376,7 +351,7 @@ public class ServerProcessManager
                     bool ours = launched.Contains(pid);
                     if (!ours)
                     {
-                        string? commandLine = TryGetWmicField(pid, "CommandLine");
+                        string? commandLine = ProbeWmicField(pid, "CommandLine").Value;
                         if (!IsOurServerConsoleCommandLine(commandLine, batPath, serverDir))
                             continue;
                     }
@@ -446,7 +421,13 @@ public class ServerProcessManager
             bool keep = false;
             try
             {
-                keep = IsPzServerJavaProcess(javaProcess, serverDir, batPath);
+                DateTime startedUtc = TryGetStartTimeUtc(javaProcess);
+                keep = TryClassifyPzServerJavaProcess(
+                    javaProcess,
+                    startedUtc,
+                    serverDir,
+                    batPath,
+                    out _);
             }
             catch
             {
@@ -460,11 +441,9 @@ public class ServerProcessManager
         }
     }
 
-    internal static bool IsPzServerJavaProcess(Process process, string? serverDir, string? batPath) =>
-        TryClassifyPzServerJavaProcess(process, serverDir, batPath, out _);
-
-    internal static bool TryClassifyPzServerJavaProcess(
+    private bool TryClassifyPzServerJavaProcess(
         Process process,
+        DateTime startedUtc,
         string? serverDir,
         string? batPath,
         out bool inspectionFailed)
@@ -483,17 +462,18 @@ public class ServerProcessManager
         if (LooksLikePzServerPath(imagePath, serverDir))
             return true;
 
-        string? commandLine = TryGetWmicField(process.Id, "CommandLine", out bool commandLineFailed);
+        WmicFieldResult commandLineResult = ReadWmicField(process.Id, startedUtc, "CommandLine");
+        string? commandLine = commandLineResult.Value;
         if (LooksLikePzServerCommandLine(commandLine, serverDir, batPath))
             return true;
 
-        string? executablePath = TryGetWmicField(process.Id, "ExecutablePath");
+        string? executablePath = ReadWmicField(process.Id, startedUtc, "ExecutablePath").Value;
         if (LooksLikePzServerPath(executablePath, serverDir))
             return true;
 
         // A successful command-line query is enough to rule this process out.
         // Only when that query itself failed do we have to admit uncertainty.
-        inspectionFailed = commandLineFailed;
+        inspectionFailed = commandLineResult.Failed;
         return false;
     }
 
@@ -577,12 +557,16 @@ public class ServerProcessManager
         || value.Contains("Project Zomboid", StringComparison.OrdinalIgnoreCase)
         || value.Contains("ZomboidDedicatedServer", StringComparison.OrdinalIgnoreCase);
 
-    private static string? TryGetWmicField(int pid, string fieldName) =>
-        TryGetWmicField(pid, fieldName, out _);
+    private WmicFieldResult ReadWmicField(int pid, DateTime startedUtc, string field) =>
+        _wmicCache.GetOrProbe(
+            pid,
+            field,
+            startedUtc,
+            DateTime.UtcNow,
+            () => ProbeWmicField(pid, field));
 
-    private static string? TryGetWmicField(int pid, string fieldName, out bool failed)
+    private static WmicFieldResult ProbeWmicField(int pid, string fieldName)
     {
-        failed = false;
         try
         {
             var psi = new ProcessStartInfo
@@ -598,39 +582,41 @@ public class ServerProcessManager
 
             using Process? probe = Process.Start(psi);
             if (probe is null)
-            {
-                failed = true;
-                return null;
-            }
+                return new WmicFieldResult(null, true);
 
-            string output = probe.StandardOutput.ReadToEnd();
-            if (!probe.WaitForExit(3000))
+            Task<string> outputTask = probe.StandardOutput.ReadToEndAsync();
+            _ = probe.StandardError.ReadToEndAsync();
+            if (!probe.WaitForExit(2000))
             {
-                failed = true;
                 try { probe.Kill(); } catch { /* best effort */ }
-                return null;
+                return new WmicFieldResult(null, true);
             }
 
-            if (probe.ExitCode != 0 && string.IsNullOrWhiteSpace(output))
+            if (!outputTask.Wait(1000))
             {
-                failed = true;
-                return null;
+                try { probe.Kill(); } catch { /* best effort */ }
+                return new WmicFieldResult(null, true);
             }
+
+            string output = outputTask.GetAwaiter().GetResult();
+            if (probe.ExitCode != 0 && string.IsNullOrWhiteSpace(output))
+                return new WmicFieldResult(null, true);
 
             Regex regex = new(
                 $"^{Regex.Escape(fieldName)}=(.*)$",
                 RegexOptions.IgnoreCase | RegexOptions.Multiline);
             Match match = regex.Match(output);
             if (!match.Success)
-                return null;
+                return new WmicFieldResult(null, false);
 
             string value = match.Groups[1].Value.Trim();
-            return string.IsNullOrWhiteSpace(value) ? null : value;
+            return new WmicFieldResult(
+                string.IsNullOrWhiteSpace(value) ? null : value,
+                false);
         }
         catch
         {
-            failed = true;
-            return null;
+            return new WmicFieldResult(null, true);
         }
     }
 
