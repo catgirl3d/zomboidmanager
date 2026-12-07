@@ -28,13 +28,14 @@ public static class ModUpdateChecker
 
     private static readonly string StatePath = Path.Combine(StateDirectory, "mod_update_state.json");
 
+    private static readonly string SelfTestStatePath = Path.Combine(StateDirectory, "mod_update_selftest_state.json");
+
     private static readonly HttpClient Http = new()
     {
         Timeout = TimeSpan.FromSeconds(20)
     };
 
     private static readonly SemaphoreSlim CheckGate = new(1, 1);
-    private static readonly object StateLock = new();
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -42,7 +43,14 @@ public static class ModUpdateChecker
         PropertyNameCaseInsensitive = true
     };
 
+    private static readonly ModUpdateStateStore DefaultStateStore = new(StatePath, JsonOptions);
+
     public static string StateFilePath => StatePath;
+
+    internal static string SelfTestStateFilePath => SelfTestStatePath;
+
+    internal static ModUpdateStateStore CreateSelfTestStateStore() =>
+        new(SelfTestStatePath, JsonOptions);
 
     /// <summary>
     /// Reads the public Workshop title/description for one item. Used by the Mod Manager
@@ -117,11 +125,19 @@ public static class ModUpdateChecker
         Func<string, string?, string>? formatLabel = null) =>
         CheckForUpdatedModsResultAsync(workshopIds, log, formatLabel, commitState: false);
 
+    internal static Task<ModUpdateCheckResult> CheckForUpdatedModsWithStoreAsync(
+        IEnumerable<string> workshopIds,
+        ModUpdateStateStore stateStore,
+        Action<string>? log = null,
+        Func<string, string?, string>? formatLabel = null) =>
+        CheckForUpdatedModsResultAsync(workshopIds, log, formatLabel, commitState: true, stateStore: stateStore);
+
     private static async Task<ModUpdateCheckResult> CheckForUpdatedModsResultAsync(
         IEnumerable<string> workshopIds,
         Action<string>? log,
         Func<string, string?, string>? formatLabel,
-        bool commitState)
+        bool commitState,
+        ModUpdateStateStore? stateStore = null)
     {
         List<string> ids = workshopIds
             .Select(id => (id ?? string.Empty).Trim())
@@ -132,10 +148,11 @@ public static class ModUpdateChecker
         if (ids.Count == 0)
             return ModUpdateCheckResult.Empty;
 
+        ModUpdateStateStore store = stateStore ?? DefaultStateStore;
         await CheckGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            return await CheckForUpdatedModsCoreAsync(ids, log, formatLabel, commitState)
+            return await CheckForUpdatedModsCoreAsync(ids, log, formatLabel, commitState, store)
                 .ConfigureAwait(false);
         }
         finally
@@ -148,9 +165,10 @@ public static class ModUpdateChecker
         List<string> ids,
         Action<string>? log,
         Func<string, string?, string>? formatLabel,
-        bool commitState)
+        bool commitState,
+        ModUpdateStateStore stateStore)
     {
-        Dictionary<string, long> previous = LoadState();
+        Dictionary<string, long> previous = stateStore.Load();
         List<WorkshopFileDetails> details;
         try
         {
@@ -195,7 +213,7 @@ public static class ModUpdateChecker
         foreach (string stale in nextState.Keys.Except(ids, StringComparer.Ordinal).ToList())
             nextState.Remove(stale);
 
-        var result = new ModUpdateCheckResult(updatedNames, updatedIds, ids, nextState);
+        var result = new ModUpdateCheckResult(updatedNames, updatedIds, ids, nextState, stateStore);
         if (commitState)
             result.Commit(log);
 
@@ -212,6 +230,8 @@ public static class ModUpdateChecker
 
         try
         {
+            ModUpdateStateStore selfTestStore = CreateSelfTestStateStore();
+
             List<WorkshopFileDetails> details = await FetchDetailsAsync(new[] { sampleId });
             WorkshopFileDetails? sample = details.FirstOrDefault(d => d.PublishedFileId == sampleId);
             if (sample is null || sample.TimeUpdated <= 0)
@@ -226,20 +246,26 @@ public static class ModUpdateChecker
             }
 
             // Simulate a prior older timestamp so the next check reports an update.
-            SaveState(new Dictionary<string, long>(StringComparer.Ordinal)
+            selfTestStore.Save(new Dictionary<string, long>(StringComparer.Ordinal)
             {
                 [sampleId] = sample.TimeUpdated - 1
             });
 
-            IReadOnlyList<string> first = await CheckForUpdatedModsAsync(
+            IReadOnlyList<string> first = (await CheckForUpdatedModsResultAsync(
                 new[] { sampleId },
-                msg => Debug.WriteLine(msg));
+                msg => Debug.WriteLine(msg),
+                formatLabel: null,
+                commitState: true,
+                stateStore: selfTestStore)).UpdatedNames;
 
-            IReadOnlyList<string> second = await CheckForUpdatedModsAsync(
+            IReadOnlyList<string> second = (await CheckForUpdatedModsResultAsync(
                 new[] { sampleId },
-                msg => Debug.WriteLine(msg));
+                msg => Debug.WriteLine(msg),
+                formatLabel: null,
+                commitState: true,
+                stateStore: selfTestStore)).UpdatedNames;
 
-            Dictionary<string, long> stored = LoadState();
+            Dictionary<string, long> stored = selfTestStore.Load();
             long storedTime = stored.TryGetValue(sampleId, out long saved) ? saved : 0;
             bool ok = first.Count == 1
                       && second.Count == 0
@@ -303,60 +329,25 @@ public static class ModUpdateChecker
         return results;
     }
 
-    private static Dictionary<string, long> LoadState()
-    {
-        lock (StateLock)
-            return LoadStateNoLock();
-    }
-
-    private static Dictionary<string, long> LoadStateNoLock()
-    {
-        try
-        {
-            if (!File.Exists(StatePath))
-                return new Dictionary<string, long>(StringComparer.Ordinal);
-
-            string json = File.ReadAllText(StatePath);
-            Dictionary<string, long>? data = JsonSerializer.Deserialize<Dictionary<string, long>>(json, JsonOptions);
-            return data is null
-                ? new Dictionary<string, long>(StringComparer.Ordinal)
-                : new Dictionary<string, long>(data, StringComparer.Ordinal);
-        }
-        catch
-        {
-            return new Dictionary<string, long>(StringComparer.Ordinal);
-        }
-    }
-
-    private static void SaveState(Dictionary<string, long> state)
-    {
-        lock (StateLock)
-            SaveStateNoLock(state);
-    }
-
-    private static void SaveStateNoLock(Dictionary<string, long> state)
-    {
-        Directory.CreateDirectory(StateDirectory);
-        string json = JsonSerializer.Serialize(state, JsonOptions);
-        File.WriteAllText(StatePath, json);
-    }
-
     public sealed class ModUpdateCheckResult
     {
         private readonly IReadOnlyList<string> _updatedIds;
         private readonly IReadOnlyList<string> _configuredIds;
         private readonly Dictionary<string, long>? _nextState;
+        private readonly ModUpdateStateStore _stateStore;
 
         internal ModUpdateCheckResult(
             IReadOnlyList<string> updatedNames,
             IReadOnlyList<string> updatedIds,
             IReadOnlyList<string> configuredIds,
-            Dictionary<string, long>? nextState)
+            Dictionary<string, long>? nextState,
+            ModUpdateStateStore? stateStore = null)
         {
             UpdatedNames = updatedNames;
             _updatedIds = updatedIds.ToArray();
             _configuredIds = configuredIds.ToArray();
             _nextState = nextState;
+            _stateStore = stateStore ?? DefaultStateStore;
         }
 
         public IReadOnlyList<string> UpdatedNames { get; }
@@ -371,34 +362,15 @@ public static class ModUpdateChecker
             if (_nextState is null || _updatedIds.Count == 0)
                 return false;
 
-            lock (StateLock)
-            {
-                Dictionary<string, long> current = LoadStateNoLock();
-                return ModUpdateStateMerge.HasPending(current, _nextState, _updatedIds);
-            }
+            return _stateStore.HasPending(_nextState, _updatedIds);
         }
 
-        public void Commit(Action<string>? log = null)
+        public bool Commit(Action<string>? log = null)
         {
             if (_nextState is null)
-                return;
+                return true;
 
-            try
-            {
-                lock (StateLock)
-                {
-                    Dictionary<string, long> current = LoadStateNoLock();
-                    Dictionary<string, long> merged = ModUpdateStateMerge.Merge(
-                        _configuredIds,
-                        current,
-                        _nextState);
-                    SaveStateNoLock(merged);
-                }
-            }
-            catch (Exception ex)
-            {
-                log?.Invoke("Mod update state save failed: " + ex.Message);
-            }
+            return _stateStore.Commit(_configuredIds, _nextState, log);
         }
     }
 

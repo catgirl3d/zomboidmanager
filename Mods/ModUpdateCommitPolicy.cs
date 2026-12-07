@@ -21,6 +21,8 @@ public static class ModUpdateCommitPolicy
         state != ServerBootState.Offline
         && rconConfigured;
 
+    public static bool RequiresNewLaunch(bool? overrideValue) => overrideValue ?? true;
+
     public static bool ShouldCommitDeferred(
         ServerBootState state,
         long launchId,

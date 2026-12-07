@@ -4,6 +4,7 @@
 
 ### Fixed
 - **Multiple servers on one machine** — Stop, Restart, and close now only terminate the server configured in the manager: a second Project Zomboid server in another folder keeps running and no longer counts as this server's online status. Switching to a new server folder without a recognizable launcher also drops the previous StartServer.bat from the ownership check.
+- **Mod update auto-restart reliability** — `mod_update_state.json` is now written atomically and retains committed timestamps in memory if saving to disk fails (e.g., read-only folder or full disk), preventing a 15-minute restart loop; scheduled checks started while the server is still booting wait for the new launch before committing, and Discord `Mods updated` notices are no longer sent on manual non-mod restarts or repeated on failed auto-restart retries.
 
 ## v1.2.0 — 2026-12-06
 
