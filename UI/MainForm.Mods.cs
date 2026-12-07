@@ -18,6 +18,7 @@ public partial class MainForm
     private readonly Dictionary<string, WorkshopFileInfo?> _modWorkshopInfoCache =
         new(StringComparer.Ordinal);
     private readonly List<string> _discoveredWorkshopRoots = new();
+    private string? _lastNotifiedAutoRestartMods;
 
     private bool IsModAddDownloadOrphanAlive()
     {
@@ -359,6 +360,7 @@ public partial class MainForm
                                 _deferredModUpdateCheck = null;
                         }
                         _modUpdateFailureNotifier.Reset();
+                        _lastNotifiedAutoRestartMods = null;
                         return;
                     }
 
@@ -382,6 +384,7 @@ public partial class MainForm
                     }
 
                     _modUpdateFailureNotifier.Reset();
+                    _lastNotifiedAutoRestartMods = null;
                 }
 
                 if (InvokeRequired)
@@ -635,6 +638,7 @@ public partial class MainForm
                 {
                     success = true,
                     fromManual,
+                    silent = !fromManual,
                     updated = false,
                     mods = Array.Empty<string>(),
                     message = Ui("mods.noWorkshopIds")
@@ -656,10 +660,12 @@ public partial class MainForm
             string joined = string.Join(", ", updated);
             if (check.HasState && updated.Count > 0 && !check.HasPendingUpdates())
             {
+                _lastNotifiedAutoRestartMods = null;
                 SendToWeb("mod_update_check_result", new
                 {
                     success = true,
                     fromManual,
+                    silent = !fromManual,
                     updated = false,
                     mods = Array.Empty<string>(),
                     message = Ui("mods.noUpdates")
@@ -697,9 +703,7 @@ public partial class MainForm
             if (deferForMaintenance)
             {
                 string deferred = Ui("mods.restartDeferredMaintenance", joined);
-                StoreDeferredModUpdateCheck(
-                    check,
-                    requiresNewLaunchOverride: _modUpdateRestartFlow.IsActive ? true : null);
+                StoreDeferredModUpdateCheck(check);
                 SendToWeb("log", deferred);
                 if (fromManual)
                 {
@@ -717,8 +721,10 @@ public partial class MainForm
 
             if (updated.Count == 0)
             {
+                // A failed Steam query has no state: keep the pending notice deduplicated.
                 if (check.HasState)
                 {
+                    _lastNotifiedAutoRestartMods = null;
                     check.Commit(msg => SendToWeb("log", msg));
                     _deferredModUpdateCheck = null;
                 }
@@ -726,6 +732,7 @@ public partial class MainForm
                 {
                     success = true,
                     fromManual,
+                    silent = !fromManual,
                     updated = false,
                     mods = Array.Empty<string>(),
                     message = Ui("mods.noUpdates")
@@ -760,19 +767,27 @@ public partial class MainForm
                 return;
             }
 
-            SendToWeb("mod_update_check_result", new
+            bool suppressPendingNotice = auto
+                && !fromManual
+                && _deferredModUpdateCheck is not null
+                && !ModUpdateCommitPolicy.ShouldAnnouncePendingUpdate(_lastNotifiedAutoRestartMods, joined);
+
+            if (!suppressPendingNotice)
             {
-                success = true,
-                fromManual,
-                updated = true,
-                mods = updated.ToList(),
-                message = Ui("mods.updated", joined)
-            });
-            SendToWeb("log", Ui("mods.workshopUpdatesDetected", joined));
+                SendToWeb("mod_update_check_result", new
+                {
+                    success = true,
+                    fromManual,
+                    updated = true,
+                    mods = updated.ToList(),
+                    message = Ui("mods.updated", joined)
+                });
+                SendToWeb("log", Ui("mods.workshopUpdatesDetected", joined));
+            }
 
             if (auto)
             {
-                StoreDeferredModUpdateCheck(check);
+                StoreDeferredModUpdateCheck(check, requiresNewLaunchOverride: true);
                 await StartModUpdateRestartFlowAsync(
                     updatedMods: updated,
                     countdownOverride: null,
@@ -816,8 +831,8 @@ public partial class MainForm
         ServerBootSnapshot boot = _serverBootMonitor.Snapshot;
         _deferredModUpdateCheck = check;
         _deferredModUpdateLaunchId = boot.LaunchId;
-        _deferredModUpdateRequiresNewLaunch = requiresNewLaunchOverride
-            ?? boot.State != ServerBootState.Starting;
+        _deferredModUpdateRequiresNewLaunch =
+            ModUpdateCommitPolicy.RequiresNewLaunch(requiresNewLaunchOverride);
         TryCommitDeferredModUpdateCheck(boot);
     }
 
@@ -844,6 +859,7 @@ public partial class MainForm
     {
         ModUpdateChecker.ModUpdateCheckResult? check = _deferredModUpdateCheck;
         _deferredModUpdateCheck = null;
+        _lastNotifiedAutoRestartMods = null;
         check?.Commit(msg => SendToWeb("log", msg));
     }
 
@@ -1323,10 +1339,17 @@ public partial class MainForm
         _modUpdateStatusTimer.Start();
         PushModUpdateRestartStatus();
 
-        string modsJoined = string.Join(", ", updatedMods);
-        _ = NotifyDiscordEventAsync(
-            DiscordEventCatalog.ModsUpdated,
-            new Dictionary<string, string> { ["mods"] = modsJoined });
+        if (updatedMods.Count > 0)
+        {
+            string modsJoined = string.Join(", ", updatedMods);
+            if (ModUpdateCommitPolicy.ShouldAnnouncePendingUpdate(_lastNotifiedAutoRestartMods, modsJoined))
+            {
+                _lastNotifiedAutoRestartMods = modsJoined;
+                _ = NotifyDiscordEventAsync(
+                    DiscordEventCatalog.ModsUpdated,
+                    new Dictionary<string, string> { ["mods"] = modsJoined });
+            }
+        }
 
         _activeModFlowDeferredCheck = pendingState;
         try

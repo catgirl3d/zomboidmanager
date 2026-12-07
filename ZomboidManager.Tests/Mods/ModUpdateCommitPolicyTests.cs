@@ -39,6 +39,33 @@ public class ModUpdateCommitPolicyTests
     }
 
     [Theory]
+    [InlineData(null, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void RequiresNewLaunch_DefaultsToTrueWhenNotOverridden(
+        bool? overrideValue,
+        bool expected)
+    {
+        Assert.Equal(expected, ModUpdateCommitPolicy.RequiresNewLaunch(overrideValue));
+    }
+
+    [Theory]
+    [InlineData(null, "A", true)]
+    [InlineData("A", "A", false)]
+    [InlineData("A", "B", true)]
+    public void ShouldAnnouncePendingUpdate_OnlyForANewModSet(
+        string? lastNotifiedMods,
+        string currentMods,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            ModUpdateCommitPolicy.ShouldAnnouncePendingUpdate(
+                lastNotifiedMods,
+                currentMods));
+    }
+
+    [Theory]
     [InlineData(ServerBootState.Online, 5, 5, false, true, true)]
     [InlineData(ServerBootState.Unverified, 5, 5, false, true, true)]
     [InlineData(ServerBootState.Online, 5, 5, true, true, false)]

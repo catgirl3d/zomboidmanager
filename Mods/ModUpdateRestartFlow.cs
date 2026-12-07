@@ -445,26 +445,25 @@ public sealed class ModUpdateRestartFlow
             },
             log: _ => { });
 
-        // Test 3: simulated workshop detect via ModUpdateChecker state
+        // Test 3: simulated workshop detect via the isolated self-test state store
         const string sampleId = "2875848298";
         IReadOnlyList<string> firstCheck;
         try
         {
-            // Lower stored timestamp then check (reuse checker self-test idea briefly)
-            await ModUpdateChecker.CheckForUpdatedModsAsync(new[] { sampleId }); // seed current
-            string statePath = ModUpdateChecker.StateFilePath;
-            if (File.Exists(statePath))
+            ModUpdateStateStore selfTestStore = ModUpdateChecker.CreateSelfTestStateStore();
+
+            // Seed the current timestamp, then lower it so the next check reports an update.
+            await ModUpdateChecker.CheckForUpdatedModsWithStoreAsync(new[] { sampleId }, selfTestStore);
+
+            Dictionary<string, long> state = selfTestStore.Load();
+            if (state.TryGetValue(sampleId, out long cur))
             {
-                var dict = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, long>>(
-                    File.ReadAllText(statePath)) ?? new();
-                if (dict.TryGetValue(sampleId, out long cur))
-                {
-                    dict[sampleId] = cur - 1;
-                    File.WriteAllText(statePath, System.Text.Json.JsonSerializer.Serialize(dict));
-                }
+                state[sampleId] = cur - 1;
+                selfTestStore.Save(state);
             }
 
-            firstCheck = await ModUpdateChecker.CheckForUpdatedModsAsync(new[] { sampleId });
+            firstCheck = (await ModUpdateChecker.CheckForUpdatedModsWithStoreAsync(
+                new[] { sampleId }, selfTestStore)).UpdatedNames;
         }
         catch (Exception ex)
         {
